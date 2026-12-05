@@ -26,10 +26,22 @@ rest:
       - name: kidtube inbox
         unique_id: kidtube_inbox
         value_template: "{{ value_json.inbox_waiting }}"
+      - name: kidtube downloads waiting
+        unique_id: kidtube_downloads_waiting
+        value_template: "{{ value_json.downloads_waiting }}"
+      # Empty while all is well. When downloads have stalled: for how long, how many wait and why.
+      - name: kidtube downloads stalled message
+        unique_id: kidtube_downloads_stalled_message
+        value_template: "{{ value_json.downloads_stalled_message }}"
     binary_sensor:
       - name: kidtube someone watching
         unique_id: kidtube_someone_watching
         value_template: "{{ value_json.anyone_watching }}"
+      # On when videos wait and nothing has downloaded for a day (ADR 0023). Off again after the next download.
+      - name: kidtube downloads stalled
+        unique_id: kidtube_downloads_stalled
+        device_class: problem
+        value_template: "{{ value_json.downloads_stalled }}"
 
 rest_command:
   kidtube_everything_off:
@@ -64,3 +76,20 @@ automation:
       - action: rest_command.kidtube_vacation
         data:
           "on": "{{ trigger.to_state.state == 'on' }}"
+
+  # One message per stall: the sensor goes on once and stays on until a download finishes. The ten minutes keep it
+  # quiet after the server was off for a day, when the first download ends the stall by itself.
+  # Change notify.notify to the phone to tell, for example notify.mobile_app_<your phone>.
+  - alias: kidtube says when downloads have stalled
+    id: kidtube_downloads_stalled
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.kidtube_downloads_stalled
+        from: "off"
+        to: "on"
+        for: "00:10:00"
+    actions:
+      - action: notify.notify
+        data:
+          title: kidtube downloads have stalled
+          message: "{{ states('sensor.kidtube_downloads_stalled_message') }}"

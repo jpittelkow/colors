@@ -25,6 +25,7 @@ the TV that a parent did not allow.
 - Watch history and weekly reports per child; downloads and background jobs with live progress.
 - Optional AI picks through OpenRouter (no child's name or birthday is ever sent).
 - Home Assistant API with its own key (status, lock everything, extra time, vacation mode).
+- A banner, and a message through Home Assistant, when videos wait and nothing has downloaded for a day.
 
 **TV app** (Android TV / Google TV, Android 11+)
 

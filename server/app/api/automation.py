@@ -1,6 +1,7 @@
 """A plain API for Home Assistant (ADR 0020), with its own key.
 
-Read: who is watching what, minutes used and left today, the inbox and failed downloads.
+Read: who is watching what, minutes used and left today, the inbox, failed downloads, and whether downloads have
+stalled (ADR 0023, revised 2026-12-05), so an automation can send a message.
 Act: the same parent actions as the Kids screen, and vacation mode.
 The key is made in the parents' page (More > Home Assistant) and sent as `Authorization: Bearer <key>`.
 """
@@ -15,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..db import Database
+from ..downloads import stall
 from ..limits import clock
 from .admin import require_admin
 
@@ -64,11 +66,17 @@ def status(db: Database) -> dict:
             })
         waiting = c.execute("SELECT count(*) FROM items WHERE approval = 'waiting'").fetchone()[0]
         failed = c.execute("SELECT count(*) FROM jobs WHERE state = 'failed'").fetchone()[0]
+    stalled = stall.status(db, now)
     return {
         "profiles": out,
         "anyone_watching": any(p["watching"] for p in out),
         "inbox_waiting": waiting,
         "downloads_failed": failed,
+        "downloads_waiting": stalled["waiting"],
+        # Videos wait and nothing has come down for a day. The message says for how long and why, ready to send.
+        "downloads_stalled": stalled["stalled"],
+        "downloads_stalled_hours": stalled["hours"],
+        "downloads_stalled_message": stall.message(stalled),
         "vacation_mode": db.get_setting("vacation_mode") == "1",
         "storage_full": db.get_setting("storage_full") == "1",
     }

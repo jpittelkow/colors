@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ..curation import blocklist
 from ..db import Database
-from . import pacing, progress
+from . import pacing, progress, stall
 from .ytdlp import VideoInfo
 
 log = logging.getLogger("kidtube.jobs")
@@ -125,7 +125,8 @@ def retry(db: Database, job_id: int, *, fresh: bool = True) -> None:
     with db.conn() as c:
         c.execute(
             "UPDATE jobs SET state = 'queued', error = '', progress = 0, stopped = 0, finished_at = NULL, "
-            f"retry_at = NULL{', attempts = 0' if fresh else ''} WHERE id = ? AND state = 'failed'", (job_id,))
+            f"retry_at = NULL, queued_at = ?{', attempts = 0' if fresh else ''} WHERE id = ? AND state = 'failed'",
+            (time.time(), job_id))  # queued_at: it waits from now, not from when it was first added (stall.py)
         c.execute(
             "UPDATE items SET status = 'pending' WHERE id = (SELECT item_id FROM jobs WHERE id = ?) AND status = 'failed'",
             (job_id,),
@@ -358,6 +359,8 @@ def storage_full(db: Database, library_dir: Path) -> bool:
     full = library_bytes(library_dir) >= cap_gb * 1e9
     if (db.get_setting("storage_full") == "1") != full:
         db.set_setting("storage_full", "1" if full else "0")
+        if not full:
+            stall.note_free(db)  # room again: "nothing downloaded for a day" counts from now
     return full
 
 

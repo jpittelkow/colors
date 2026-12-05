@@ -39,3 +39,45 @@ for no benefit at this size.
 ## Where it lives
 
 `Dockerfile`, `docker-compose.yml`, `scripts/deploy.sh`, `server/app/notify.py`, `docs/runbooks/deploy.md`.
+
+## Revision 2026-12-05: the first alert, "downloads have stalled", through Home Assistant
+
+Nothing downloaded from 2026-11-26 to 2026-12-05 ([ADR 0004](0004-download-with-ytdlp-queue-and-schedule.md),
+revision 2026-12-05). Nobody noticed for nine days. The only sign was the small activity pill on the parents' page,
+and none of the alerts above was built.
+
+- **Stalled** means: videos are waiting, a parent has not paused downloads, the library is not full, and no
+  download has finished for 24 hours (`STALLED_AFTER_S`).
+- The day counts from the latest of three moments: the last download that finished, when the oldest waiting video
+  went into the queue, and when a pause or a full library ended. So the first video after a quiet week is not a
+  stall, and neither is a queue a parent has just resumed.
+- It is worked out from the database each time it is asked for. No background job has to keep running for it to be
+  right, and a restart does not start the day over.
+- The parents' page says it in a red banner on Kids (the first page a parent sees), Library and Downloads: since
+  when, how many videos wait, and why when that is known (YouTube's "not a bot", with the number of breaks in a
+  row), with "Resume now" to end the break. The pill says "Downloads have stalled".
+- It goes out through **Home Assistant, not Telegram**. The status of
+  [ADR 0020](0020-home-assistant-through-a-plain-api.md) now has `downloads_stalled`, `downloads_stalled_hours`,
+  `downloads_waiting` and `downloads_stalled_message` (a few plain sentences, ready to send). The example package
+  has the sensors and an automation that sends the message to a phone.
+- **Once per stall.** The sensor goes on once and stays on until a download finishes, and the automation fires on
+  that change only. The server keeps no record of what was sent.
+- Why not the Telegram notifier: it needs a bot token kept on the server, a settings screen, a sender and a record
+  of what was sent. Home Assistant already asks for the status every 30 seconds and already reaches the parents'
+  phones. The one notifier stays the plan for a house without Home Assistant; such a house has only the banner.
+
+What it does not cover:
+
+- Downloads that fail for another reason leave the queue as "failed", so they are not waiting. Home Assistant sees
+  them as `downloads_failed`. "Repeated download failures" and the other alerts in the list above are still not
+  built.
+- A stall shorter than a day is not told.
+- After the server was off for more than a day, the status says stalled for the minute until the first download
+  finishes. The automation waits ten minutes before it sends, so that stays quiet.
+
+One new column, `jobs.queued_at`: when a failed download was put back in the queue. Without it a video that failed
+a month ago and was retried today would look like a month of waiting.
+
+Where it lives: `server/app/downloads/stall.py`, `server/app/api/automation.py` (status), `server/app/api/extras.py`
+(activity), `server/app/static/admin/app.js` (`drawStall`), `server/migrations/0010_job_queued_at.sql`,
+`docs/home-assistant/kidtube.yaml`, [deploy runbook](../runbooks/deploy.md), `server/tests/test_stall.py`.

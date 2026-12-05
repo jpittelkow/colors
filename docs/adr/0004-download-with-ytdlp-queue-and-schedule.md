@@ -81,5 +81,6 @@ both exist.
 - 45 to 90 seconds between downloads, a different wait each time, in place of a flat 15. The 773 downloads of
   2026-11-24 are the likely reason the address was refused for so long.
 - Not done: the PO token helper still sits on the bridge network and cannot make tokens for IPv6. Downloads over
-  IPv6 work without them today. Telling a parent when nothing has downloaded for a day is still the alert of
-  [ADR 0023](0023-one-docker-container-and-alerts.md), not built.
+  IPv6 work without them today.
+- Telling a parent when nothing has downloaded for a day: built the same day, see the 2026-12-05 revision of
+  [ADR 0023](0023-one-docker-container-and-alerts.md).

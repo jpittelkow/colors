@@ -57,6 +57,30 @@ Keep its tag equal to the `bgutil-ytdlp-pot-provider` version in `server/require
 talks to it). Check it with `curl http://<host>:4416/ping`. When YouTube blocks anyway, downloads take a break by
 themselves (ADR 0004) and the activity pill says until when.
 
+## A message when downloads stall
+
+When videos wait and nothing has downloaded for a day, the parents' page says so in a red banner on Kids, Library
+and Downloads: since when, how many videos wait and why. Paused downloads and a full library do not count
+(ADR 0023, revision 2026-12-05).
+
+Nobody opens the page every day, so Home Assistant sends it to a phone:
+
+1. On the parents' page, Settings › Home Assistant: make a key.
+2. Put `docs/home-assistant/kidtube.yaml` in Home Assistant's `config/packages/`. If a copy is already there, add
+   the three "downloads" sensors and the automation "kidtube says when downloads have stalled" to it. Set the
+   server's address, and the key in `secrets.yaml`.
+3. In that automation, change `notify.notify` to the phone to tell (for example `notify.mobile_app_<your phone>`).
+4. Restart Home Assistant.
+
+The message is sent once per stall, ten minutes after it begins, and not again until downloads have worked and
+stalled again. To see what Home Assistant sees:
+
+```bash
+curl -s -H "Authorization: Bearer <key>" http://<host>:8460/api/automation/v1/status | grep -o '"downloads_[a-z_]*":[^,]*'
+```
+
+Without Home Assistant there is only the banner.
+
 ## Your own characters
 
 Profile characters beyond the built-in set go in `/data/characters/<id>.svg` (ADR 0036). They show up in the picker
@@ -91,4 +115,5 @@ When downloads start failing the same way, bump deno (Dockerfile) or yt-dlp (`se
 ## Not done yet
 
 - A health check: `http://<host>:8460/healthz` answers 200 when the server is up (good for Uptime Kuma).
-- Alerts to Telegram (ADR 0023) are not built.
+- Alerts to Telegram (ADR 0023) are not built. "Downloads have stalled" goes out through Home Assistant (above); the
+  other alerts of ADR 0023 are not built.

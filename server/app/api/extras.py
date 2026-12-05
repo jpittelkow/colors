@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from .. import channel_pics
 from ..db import Database
-from ..downloads import importer, pacing, ytdlp_update
+from ..downloads import importer, pacing, stall, ytdlp_update
 from . import downloads as downloads_api
 from .admin import require_admin
 
@@ -85,6 +85,7 @@ def activity(request: Request) -> dict:
     errors = [e for e in errors if (last.get(e["job"]) or {}).get("id") == e["id"]]
     upcoming = [j for j in reg.describe() if j["next_at"] and not j["running"]]
     nxt = min(upcoming, key=lambda j: j["next_at"], default=None)
+    stalled = stall.status(db)
     return {
         "running": running, "downloads": downloads, "queued": queued, "retrying": retrying, "failed": failed, "errors": errors,
         "imports": import_notices(db),
@@ -94,6 +95,8 @@ def activity(request: Request) -> dict:
         "checks_paused": db.get_setting("checks_paused") == "1",
         # YouTube said "not a bot": downloads wait until then (pacing). None when there is no break.
         "youtube_break": pacing.status(db),
+        # Videos wait and nothing has come down for a day: the page's banner (stall). None when all is well.
+        "stalled": stalled if stalled["stalled"] else None,
     }
 
 

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..curation import blocklist, unwatched
 from ..db import Database
-from ..downloads import jobs, loudness, subscriptions
+from ..downloads import jobs, loudness, stall, subscriptions
 from ..limits import clock
 from ..rules import pipeline
 from ..sources import plex
@@ -614,6 +614,8 @@ def settings_put(body: SettingsIn, request: Request) -> dict:
         allowed = {"sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "music_offtopic", "filler"}
         db.set_setting("skip_categories", json.dumps([x for x in body.skip_categories if x in allowed]))
     if body.downloads_paused is not None:
+        if not body.downloads_paused and db.get_setting("downloads_paused") == "1":
+            stall.note_free(db)  # the pause is over: "nothing downloaded for a day" counts from now
         db.set_setting("downloads_paused", "1" if body.downloads_paused else "0")
     if body.storage_cap_gb is not None:
         db.set_setting("storage_cap_gb", str(body.storage_cap_gb))

@@ -194,7 +194,8 @@ function topBar(title, { back, action, search } = {}) {
 let screensDrawn = 0;  // the router's "slow screen" placeholder only shows while nothing has been drawn yet
 function screen(title, opts, ...body) {
   screensDrawn++;
-  fill(app, topBar(title, opts), h("div", { class: "content" }, ...body));
+  if (lastActivity) drawStall(lastActivity);  // its link to Downloads depends on the screen
+  fill(app, topBar(title, opts), h("div", { class: "content" }, STALL_ON.has(viewName) ? stallBox : null, ...body));
   window.scrollTo(0, 0);
 }
 
@@ -1764,6 +1765,35 @@ async function viewJobs() {
 const activityEl = document.getElementById("activity");
 activityEl.className = "scrob";
 let activityTimer = null, lastActivity = null;
+
+// Downloads have stalled: videos wait and nothing has come down for a day (ADR 0023, revised 2026-12-05). The pill
+// alone went unseen for nine days, so the pages a parent opens first say it in a banner, with since when and why.
+const STALL_ON = new Set(["kids", "library", "downloads"]);
+let viewName = "";  // the screen on show, set by the router
+const stallBox = h("div", { class: "kt-banner kt-banner--bad", role: "status", hidden: true });
+
+function drawStall(a) {
+  const s = a.stalled;
+  stallBox.hidden = !s;
+  if (!s) return;
+  const onBreak = s.break_until && s.break_until * 1000 > Date.now();
+  const at = (t, opts) => new Date(t * 1000).toLocaleString(undefined, opts);
+  const breaks = s.breaks ? `${s.breaks} break${s.breaks > 1 ? "s" : ""} in a row` : "";
+  const why = s.reason === "youtube"
+    ? `YouTube keeps answering “confirm you’re not a bot”${breaks ? `: ${breaks}` : ""}.${onBreak ? ` The next try is at ${at(s.break_until, { hour: "numeric", minute: "2-digit" })}.` : ""}`
+    : s.last_error ? `The last error: ${s.last_error}` : "";
+  fillIfChanged(stallBox, `${s.since}|${when(s.since)}|${s.waiting}|${why}|${onBreak}|${viewName}`, () => [
+    h("span", {},
+      h("strong", {}, `Nothing has downloaded since ${at(s.since, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })} (${when(s.since)}). `),
+      `${s.waiting} video${s.waiting > 1 ? "s are" : " is"} waiting. `, why),
+    onBreak ? h("button", { class: "kt-btn kt-btn--sm", type: "button", onclick: (e) => run(async () => {
+      busy(e.currentTarget);
+      await api("/youtube-break/end", { method: "POST" });
+      toast("Downloads carry on now. If YouTube says no again, they take another break.");
+      kickActivity();
+    }) }, "Resume now") : null,
+    viewName !== "downloads" ? h("a", { class: "kt-btn kt-btn--sm kt-btn--quiet", href: "#downloads" }, "Downloads →") : null]);
+}
 const scrob = {
   dot: h("span", { class: "scrob-dot" }), label: h("strong", { class: "scrob-label" }), suffix: h("span", { class: "scrob-suffix" }),
   chips: h("span", { class: "kt-row", style: "gap:4px" }), jobs: h("div", { class: "scrob-sec" }), errors: h("div", { class: "scrob-sec" }),
@@ -1804,13 +1834,18 @@ function drawActivity() {
   const a = lastActivity;
   if (!a || nav.hidden) return (activityEl.hidden = true);
   activityEl.hidden = false;
+  drawStall(a);
   const dl = a.downloads, known = dl.filter((d) => d.percent != null);
   const avg = known.length ? Math.round(known.reduce((x, d) => x + d.percent, 0) / known.length) : null;
   let state = "idle", label = "All quiet", suffix = "";
   // YouTube asked for a break ("confirm you're not a bot"): downloads wait until it is over.
   const brk = a.youtube_break && a.youtube_break.until * 1000 > Date.now() ? a.youtube_break : null;
   const brkAt = brk ? new Date(brk.until * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
-  if (!dl.length && brk) {
+  if (!dl.length && a.stalled) {
+    state = "error";
+    label = "Downloads have stalled";
+    suffix = brk ? `next try at ${brkAt}` : `${a.stalled.waiting} waiting`;
+  } else if (!dl.length && brk) {
     state = "warn";
     label = "YouTube asked for a break";
     suffix = `downloads resume at ${brkAt}`;
@@ -2504,6 +2539,7 @@ async function viewHomeAssistant() {
           a.key = r.key;
         }) }, a.key ? "Make a new key" : "Make a key"))),
     h("p", { class: "kt-muted", style: "margin:0" }, "Send it as “Authorization: Bearer <key>”. The example Home Assistant setup is in the project at docs/home-assistant/kidtube.yaml."),
+    h("p", { class: "kt-muted", style: "margin:0" }, "The status also says when videos wait and nothing has downloaded for a day (downloads_stalled), with a message ready to send. The example setup sends it to your phone once per stall."),
     h("h2", { class: "kt-label" }, "Addresses"),
     h("div", { class: "kt-list" },
       row("Status (sensor)", null, `GET ${base}/status`),
@@ -2542,6 +2578,7 @@ async function route() {
   clearInterval(timer);
   let [name, a, b] = (location.hash.slice(1) || (profiles.length ? "kids" : "profiles")).split("/");
   name = { inbox: "approve", more: "settings" }[name] || name;
+  viewName = name;
   for (const el of nav.querySelectorAll("a")) el.toggleAttribute("aria-current", el.dataset.tab === (TAB_OF[name] || "settings"));
   for (const el of nav.querySelectorAll("a[aria-current]")) el.setAttribute("aria-current", "page");
   const views = {
@@ -2556,6 +2593,7 @@ async function route() {
     safety: viewSafety,
     ai: viewAI, "home-assistant": viewHomeAssistant, appearance: viewAppearance, password: viewPassword,
   };
+  if (!views[name]) viewName = "library";  // an unknown address shows the Library
   app.toggleAttribute("data-wide", WIDE.has(name));
   // A slow screen shows placeholders instead of the old one (ADR 0031). Only until the screen draws itself: a
   // screen may draw at once and then keep waiting (a pasted link waits ~4 s for YouTube), and wiping it then left

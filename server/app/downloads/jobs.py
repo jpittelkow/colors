@@ -308,6 +308,9 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
                 (size, time.time(), job_id),
             )
         pacing.note_success(db)
+        turn = getattr(downloader, "next_route", None)
+        if turn:  # downloads take turns over the routes there are, so no one address carries the whole queue
+            db.set_setting(pacing.ADDRESS, turn() or "")
     except progress.Cancelled:
         log.info("download stopped by a parent for item %s", job["item_id"])
         _clean_partial(library_dir, job["external_id"])
@@ -320,7 +323,7 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
         if pacing.is_block(exc):  # YouTube wants a break: not this video's fault, so no try is used up
             switch = getattr(downloader, "switch_address", None)
             moved = switch() if switch else None
-            if moved:  # it refuses an address, not us: the other one (IPv4 or IPv6) may be welcome, so no break yet
+            if moved:  # it refuses an address, not us: another route may be welcome, so no break yet
                 db.set_setting(pacing.ADDRESS, moved)
                 log.warning("YouTube refused this address (%s); going on over %s", str(exc)[:120], moved)
             else:

@@ -62,8 +62,8 @@ def test_other_errors_still_fail_as_before(env):
 
 
 def test_a_refused_address_moves_to_the_other_one_before_any_break(env, monkeypatch, tmp_path):
-    """2026-12-05: the home IPv4 address was refused for nine days while IPv6 worked all along."""
-    monkeypatch.setattr(ytdlp, "has_route", lambda kind: True)
+    """2026-12-05: the home IPv4 address was refused for nine days while another route worked."""
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: True)
     yt = ytdlp.YtDlp(tmp_path)
     env.fake.switch_address = yt.switch_address
     real, calls = env.fake.download, []
@@ -84,7 +84,7 @@ def test_a_refused_address_moves_to_the_other_one_before_any_break(env, monkeypa
 
 
 def test_both_addresses_refused_is_a_break(env, monkeypatch, tmp_path):
-    monkeypatch.setattr(ytdlp, "has_route", lambda kind: True)
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: True)
     yt = ytdlp.YtDlp(tmp_path)
     env.fake.switch_address = yt.switch_address
     calls = []
@@ -98,12 +98,44 @@ def test_both_addresses_refused_is_a_break(env, monkeypatch, tmp_path):
     env.run_jobs()
     assert calls == [None, "ipv6"]  # each tried once, no going back and forth
     assert jobs_of(env) == [("queued", 0)] and pacing.blocked_until(env.db) > time.time()
-    # Hours later the one refused first gets another go.
-    assert yt.switch_address(time.time() + 2 * 3600) == "ipv4"
+    # A refused route rests: after the first break it is still left alone, hours later it gets another go.
+    assert yt.switch_address(time.time() + 3600) is None
+    assert yt.switch_address(time.time() + ytdlp.REST_S + 60) == "ipv4"
+
+
+def test_downloads_take_turns_over_the_routes_and_skip_a_refused_one(env, monkeypatch, tmp_path):
+    """2026-12-05: about 50 videos in 78 minutes over one VPN address and YouTube refused that one too."""
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: True)
+    yt = ytdlp.YtDlp(tmp_path, routes="miami=172.31.204.1")
+    env.fake.switch_address, env.fake.next_route = yt.switch_address, yt.next_route
+    real, calls = env.fake.download, []
+
+    def download(url, on_progress=lambda p: None):
+        calls.append(yt.address)
+        if yt.address == "ipv6":
+            raise RuntimeError(BOT)
+        return real(url, on_progress)
+
+    env.fake.download = download
+    add(env, "a", "b", "c", "d")
+    env.run_jobs()
+    # a over the home line; b refused over IPv6, so again over the tunnel; then turns, without IPv6.
+    assert calls == [None, "ipv6", "miami", "ipv4", "miami"]
+    assert [s for s, _ in jobs_of(env)] == ["done"] * 4 and pacing.blocked_until(env.db) == 0
+    assert env.db.get_setting(pacing.ADDRESS) == "ipv4"  # where the next download starts, also after a restart
+    yt.use_address("miami")
+    assert yt._opts()["source_address"] == "172.31.204.1"
+
+
+def test_one_route_means_no_turns(env, monkeypatch, tmp_path):
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: address == "0.0.0.0")
+    yt = ytdlp.YtDlp(tmp_path, routes="sweden=172.31.203.1")  # a tunnel that is down
+    assert yt.next_route() is None and "source_address" not in yt._opts()
+    assert yt.switch_address() is None  # refused, and nowhere else to go: a break, as before
 
 
 def test_an_address_this_machine_does_not_have_is_never_used(monkeypatch, tmp_path):
-    monkeypatch.setattr(ytdlp, "has_route", lambda kind: kind == "ipv4")
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: address == "0.0.0.0")
     yt = ytdlp.YtDlp(tmp_path)
     assert yt.switch_address() is None and yt.address is None  # no IPv6 here: a break, as before
     yt.use_address("ipv6")
@@ -112,6 +144,17 @@ def test_an_address_this_machine_does_not_have_is_never_used(monkeypatch, tmp_pa
     assert yt._opts()["source_address"] == "0.0.0.0"
     yt.use_address("nonsense")
     assert yt.address is None
+
+
+def test_routes_from_the_environment(monkeypatch):
+    assert ytdlp.parse_routes(" miami=172.31.204.1, 10.0.0.9 ,junk, x=not-an-address,") == {
+        "miami": "172.31.204.1", "10.0.0.9": "10.0.0.9"}
+    assert ytdlp.parse_routes(None) == {}
+    assert ytdlp.has_route("203.0.113.7") is False  # not an address of this machine: nothing can leave from it
+    from app.config import Config
+
+    monkeypatch.setenv("KIDTUBE_ROUTES", "miami=172.31.204.1")
+    assert Config.from_env().routes == "miami=172.31.204.1"
 
 
 def test_the_wait_between_downloads_varies():

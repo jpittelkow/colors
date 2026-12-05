@@ -9,7 +9,7 @@ The server is one container, `kidtube`. These steps use an Unraid host as the ex
 | App data (database, cookies file, your own characters) | `/mnt/user/appdata/kidtube` → `/data` |
 | Videos | `/mnt/user/Media/Kids` → `/library` |
 | Runs as | `--user 99:100` (nobody:users on Unraid) |
-| Network | `host`, so the server can reach YouTube over IPv6 as well as IPv4 (see below) |
+| Network | `host`, so the server can download over more than one route (see below) |
 | Image | `kidtube:latest`, built on the host from the repo |
 
 Without Unraid:
@@ -19,19 +19,40 @@ docker build -t kidtube .
 docker run -d --name kidtube --network host -v /path/to/data:/data -v /path/to/videos:/library   -e KIDTUBE_ADMIN_PASSWORD=change-me kidtube
 ```
 
-## Host networking, for IPv6
+## Host networking, and more than one route to YouTube
 
-YouTube refuses an address, not a machine: when it answers "Sign in to confirm you're not a bot" on IPv4 it often
-still serves the same line over IPv6. The server moves to the other one by itself (ADR 0004), but only if the
-container has both, and Docker's default bridge network has no IPv6. So the container runs on the host's network
-(`Network: host` in the template; the port mapping is then ignored and the server listens on 8460 directly).
-Without IPv6 on the host, `-p 8460:8460` on the bridge works as before.
+YouTube refuses an address, not a machine. When it answers "Sign in to confirm you're not a bot" from one address,
+the same video often comes down from another. So the server downloads over several routes in turn and rests one
+that is refused for 6 hours (ADR 0004). A route is a local address to send from:
 
-Which one is in use: the `yt_address` setting, and the log says "going on over ipv6" when it moves. To check by hand:
+| Route | Sends from | Leaves by |
+|---|---|---|
+| `ipv4` | any IPv4 address | the host's own line |
+| `ipv6` | any IPv6 address | wherever the host's IPv6 goes. Check this: on our host it is a VPN tunnel, not the house |
+| named in `KIDTUBE_ROUTES` | that address | wherever the host routes traffic from it |
+
+For this the container runs on the host's network (`Network: host` in the template; the port mapping is then
+ignored and the server listens on 8460 directly). On the bridge network it has one route, and works as before.
+
+**VPN tunnels on Unraid.** A tunnel of the kind "VPN tunneled access for docker" (Settings › VPN Manager) gets a
+Docker network named after it: `wg4` is `172.31.204.0/24`, `wg3` is `172.31.203.0/24`. The host owns the first
+address of each, and what it sends from there leaves through the tunnel. So:
+
+```
+KIDTUBE_ROUTES=miami=172.31.204.1,sweden=172.31.203.1
+```
+
+The names are yours; they show in the log and in the `yt_address` setting. A tunnel that is switched off is skipped
+and joins again by itself when it is switched on. Do not put the container on the tunnel's network instead: the TVs
+would lose the server whenever the tunnel is down.
+
+To check a route by hand (it prints the address the world sees):
 
 ```bash
-ssh <host> 'docker exec kidtube python -m yt_dlp --simulate --force-ipv6 "https://www.youtube.com/watch?v=<id>"'
+ssh <host> 'curl -s --interface 172.31.204.1 https://api.ipify.org'
 ```
+
+Which route is in use: the `yt_address` setting. The log says "going on over miami" when a refused one is left.
 
 ## Update after a change
 

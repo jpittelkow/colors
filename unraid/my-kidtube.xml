@@ -26,4 +26,5 @@
   <Config Name="Plex token" Target="KIDTUBE_PLEX_TOKEN" Default="" Mode="" Description="Optional. Read-only use: listing and streaming allowed titles." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Time zone" Target="TZ" Default="Etc/UTC" Mode="" Description="Used for day rollover and closed hours" Type="Variable" Display="advanced" Required="false" Mask="false">Etc/UTC</Config>
   <Config Name="PO token helper" Target="KIDTUBE_POT_URL" Default="" Mode="" Description="Optional but recommended: a bgutil-ytdlp-pot-provider container (e.g. http://[IP]:4416), so YouTube doesn't take the server for a bot. Its tag must match the plugin version in server/requirements.txt." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Download routes" Target="KIDTUBE_ROUTES" Default="" Mode="" Description="Optional: more local addresses to download from, in turn with the host's own line. For a VPN tunnel set up for Docker, the first address of its network, e.g. miami=172.31.204.1 for wg4. Several with commas." Type="Variable" Display="always" Required="false" Mask="false"></Config>
 </Container>

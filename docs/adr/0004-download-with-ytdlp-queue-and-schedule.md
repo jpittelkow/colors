@@ -84,3 +84,27 @@ both exist.
   IPv6 work without them today.
 - Telling a parent when nothing has downloaded for a day: built the same day, see the 2026-12-05 revision of
   [ADR 0023](0023-one-docker-container-and-alerts.md).
+
+## Revision 2026-12-05, afternoon: routes that take turns, and a correction
+
+The revision above is wrong about IPv6. The host has no IPv6 from the house: its only IPv6 route goes through a
+WireGuard tunnel to a VPN provider that happened to be running for another container. So the downloads that
+morning left from the VPN's address, not from home. About 50 videos came down in 78 minutes and then YouTube
+refused that address too.
+
+- A **route** is a name and the local address to send from. `ipv4` and `ipv6` are always there; more come from
+  `KIDTUBE_ROUTES`, e.g. `miami=172.31.204.1,sweden=172.31.203.1`. On Unraid each VPN tunnel that is set up for
+  Docker has a bridge network, and whatever the host sends from that bridge's own address leaves through the
+  tunnel. So the server stays on the host's network and still reaches every tunnel
+  ([deploy runbook](../runbooks/deploy.md)).
+- The container is not moved onto a tunnel's network. The TVs would then lose the server whenever the tunnel is
+  down.
+- Downloads take turns: after each one that works, the next leaves by the next route. No single address carries the
+  whole queue.
+- A refused route rests for 6 hours (it was 30 minutes) and the queue goes on over the others. Only when every route
+  is resting does the queue take a break. A route whose tunnel is down, or whose address the machine lacks, is
+  skipped.
+- 2 to 4 minutes between downloads, in place of 45 to 90 seconds. A backlog of 400 takes about a day. New videos
+  are a handful a day, so they do not wait.
+- Over an IPv4 route the PO token helper is reachable again, so tokens are used there.
+- Not tried: a signed-in cookies file. It is what YouTube's message asks for, and it puts the account at risk.

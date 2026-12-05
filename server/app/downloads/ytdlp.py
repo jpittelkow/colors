@@ -4,6 +4,7 @@ Everything that touches the network is in this file so tests can swap it for a f
 """
 from __future__ import annotations
 
+import ipaddress
 import socket
 import time
 from dataclasses import dataclass, field
@@ -22,22 +23,40 @@ OUT_TEMPLATE = (
     "%(upload_date>%Y-%m-%d|0000-00-00)s - %(title).100B [%(id)s].%(ext)s"
 )
 
-# YouTube refuses an address, not a machine ("Sign in to confirm you're not a bot"). A home line that is refused on
-# IPv4 can still be welcome on IPv6, and the other way round (2026-12-05: nine days without a download on IPv4,
-# while the same videos came down over IPv6). yt-dlp picks IPv4 by itself wherever both exist, so the one to use
-# is named here.
-ADDRESSES = {"ipv4": "0.0.0.0", "ipv6": "::"}
-_ROUTE_PROBE = {"ipv4": (socket.AF_INET, "8.8.8.8"), "ipv6": (socket.AF_INET6, "2001:4860:4860::8888")}
-SAME_EPISODE_S = 30 * 60  # an address refused this recently is not tried again: both refused means a real break
+# YouTube refuses an address, not a machine ("Sign in to confirm you're not a bot"), so downloads can leave from more
+# than one. A route is a name and the local address to send from. "0.0.0.0" and "::" mean any IPv4 / IPv6 address
+# of this machine: yt-dlp picks IPv4 by itself wherever both exist, so the one to use is named. More routes come
+# from KIDTUBE_ROUTES (ADR 0004, revision 2026-12-05): local addresses whose traffic the host sends somewhere else,
+# such as through a VPN tunnel.
+ROUTES = {"ipv4": "0.0.0.0", "ipv6": "::"}
+_PROBE = {False: "8.8.8.8", True: "2001:4860:4860::8888"}  # by "is it IPv6"
+REST_S = 6 * 3600  # a route YouTube refused is left alone this long; all of them resting means a real break
 
 
-def has_route(kind: str) -> bool:
-    """Can this machine reach the internet over IPv4 / IPv6? A UDP "connect" only asks the system for a route;
-    nothing is sent."""
-    family, target = _ROUTE_PROBE[kind]
+def parse_routes(text: str | None) -> dict[str, str]:
+    """KIDTUBE_ROUTES: "miami=172.31.204.1, sweden=172.31.203.1" (a name is optional). Entries that are not an
+    address are left out."""
+    out: dict[str, str] = {}
+    for part in (text or "").split(","):
+        name, _, address = part.strip().rpartition("=")
+        address = address.strip()
+        try:
+            ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        out[name.strip() or address] = address
+    return out
+
+
+def has_route(address: str) -> bool:
+    """Can this machine reach the internet when it sends from this address? A UDP "connect" only asks the system
+    for a route; nothing is sent. False too for an address this machine does not have, or a tunnel that is down."""
+    v6 = ":" in address
     try:
-        with socket.socket(family, socket.SOCK_DGRAM) as s:
-            s.connect((target, 53))
+        with socket.socket(socket.AF_INET6 if v6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            if address not in ROUTES.values():
+                s.bind((address, 0))
+            s.connect((_PROBE[v6], 53))
         return True
     except OSError:
         return False
@@ -121,29 +140,45 @@ def _avatar(res: dict) -> str:
 
 class YtDlp:
     def __init__(self, library_dir: Path, cookies_file: Path | None = None, ffmpeg_dir: str | None = None,
-                 pot_url: str | None = None):
+                 pot_url: str | None = None, routes: str | None = None):
         self.library_dir = library_dir
         self.cookies_file = cookies_file
         self.ffmpeg_dir = ffmpeg_dir  # only needed when ffmpeg is not on the PATH
         self.pot_url = pot_url  # the bgutil PO token helper, e.g. http://192.168.1.10:4416
-        self.address: str | None = None  # "ipv4" or "ipv6" for every YouTube call; None lets the system choose
-        self._refused: dict[str, float] = {}  # when YouTube last refused each one
+        self.routes = {**ROUTES, **parse_routes(routes)}  # name -> the local address to send from
+        self.address: str | None = None  # the route for every YouTube call; None lets the system choose (IPv4)
+        self._refused: dict[str, float] = {}  # when YouTube last refused each route
 
-    def use_address(self, kind: str | None) -> None:
-        """At startup: go on with the address that worked last time, if this machine still has it."""
-        self.address = kind if kind in ADDRESSES and has_route(kind) else None
+    def use_address(self, name: str | None) -> None:
+        """At startup: go on with the route used last, if this machine still has it."""
+        self.address = name if name in self.routes and has_route(self.routes[name]) else None
+
+    def _next(self, now: float) -> str | None:
+        """The next route after the one in use that this machine has and YouTube has not refused lately."""
+        names = list(self.routes)
+        at = names.index(self.address or "ipv4")
+        for name in names[at + 1:] + names[:at]:
+            if now - self._refused.get(name, 0) >= REST_S and has_route(self.routes[name]):
+                return name
+        return None
 
     def switch_address(self, now: float | None = None) -> str | None:
-        """YouTube refused the address in use. Move to the other kind when this machine has it and YouTube did not
-        refuse that one too just now. Returns the new one, or None when there is nowhere left to go."""
+        """YouTube refused the route in use. Move to the next one that is not resting. Returns the new one, or None
+        when there is nowhere left to go."""
         now = time.time() if now is None else now
-        current = self.address or "ipv4"  # left alone, the system (and yt-dlp) use IPv4
-        self._refused[current] = now
-        other = "ipv6" if current == "ipv4" else "ipv4"
-        if now - self._refused.get(other, 0) < SAME_EPISODE_S or not has_route(other):
-            return None
-        self.address = other
-        return other
+        self._refused[self.address or "ipv4"] = now  # left alone, the system (and yt-dlp) use IPv4
+        moved = self._next(now)
+        if moved:
+            self.address = moved
+        return moved
+
+    def next_route(self, now: float | None = None) -> str | None:
+        """A download worked: the next one leaves by the next route, so no single address carries the whole queue.
+        Returns the route now in use. With one route nothing changes."""
+        moved = self._next(time.time() if now is None else now)
+        if moved:
+            self.address = moved
+        return self.address
 
     def _opts(self, **extra) -> dict:
         # YouTube needs a JavaScript runtime to solve its player challenges; without one many videos
@@ -153,8 +188,9 @@ class YtDlp:
             opts["cookiefile"] = str(self.cookies_file)
         if self.ffmpeg_dir:
             opts["ffmpeg_location"] = self.ffmpeg_dir
-        if self.address and has_route(self.address):  # a route that went away: back to the system's choice
-            opts["source_address"] = ADDRESSES[self.address]
+        source = self.routes.get(self.address or "")
+        if source and has_route(source):  # a route that went away: back to the system's choice
+            opts["source_address"] = source
         if self.pot_url:
             # The bgutil plugin (installed with the server) asks this helper for the proof-of-origin tokens YouTube
             # now wants. Without them a busy address gets "Sign in to confirm you're not a bot".

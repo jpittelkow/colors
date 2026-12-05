@@ -64,8 +64,9 @@ def create_app(cfg: Config | None = None, downloader=None) -> FastAPI:
     app.state.signer = Signer(db)
     app.state.proxy_secret = _read_proxy_secret(cfg.data_dir / "proxy-secret")
     if downloader is None:
-        downloader = YtDlp(cfg.library_dir, cfg.data_dir / "cookies.txt", cfg.ffmpeg_dir, cfg.pot_url)
-        downloader.use_address(db.get_setting(pacing.ADDRESS))  # IPv4 or IPv6, whichever YouTube last accepted
+        downloader = YtDlp(cfg.library_dir, cfg.data_dir / "cookies.txt", cfg.ffmpeg_dir, cfg.pot_url,
+                           cfg.routes)
+        downloader.use_address(db.get_setting(pacing.ADDRESS))  # go on with the route used last
     app.state.downloader = downloader
     app.state.pics = ChannelPics(db, app.state.downloader, cfg.data_dir)
     app.state.registry = Registry(db, app.state, background.all_jobs())

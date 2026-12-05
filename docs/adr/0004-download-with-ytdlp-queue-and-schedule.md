@@ -106,5 +106,7 @@ refused that address too.
   skipped.
 - 2 to 4 minutes between downloads, in place of 45 to 90 seconds. A backlog of 400 takes about a day. New videos
   are a handful a day, so they do not wait.
-- Over an IPv4 route the PO token helper is reachable again, so tokens are used there.
+- Not done: PO tokens over a named route. The plugin hands the helper the address to send from, and the helper, on
+  Docker's bridge network, does not have it ("bind EADDRNOTAVAIL" in its log). Downloads go on without tokens. The
+  helper would need the host's network too.
 - Not tried: a signed-in cookies file. It is what YouTube's message asks for, and it puts the account at risk.

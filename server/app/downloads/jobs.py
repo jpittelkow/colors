@@ -317,8 +317,14 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
             c.execute("UPDATE items SET status = 'failed' WHERE id = ?", (job["item_id"],))
     except Exception as exc:  # a failed download must never stop the queue
         if pacing.is_block(exc):  # YouTube wants a break: not this video's fault, so no try is used up
-            until = pacing.note_block(db)
-            log.warning("YouTube asked for a break (%s); downloads wait until %s", str(exc)[:120], time.ctime(until))
+            switch = getattr(downloader, "switch_address", None)
+            moved = switch() if switch else None
+            if moved:  # it refuses an address, not us: the other one (IPv4 or IPv6) may be welcome, so no break yet
+                db.set_setting(pacing.ADDRESS, moved)
+                log.warning("YouTube refused this address (%s); going on over %s", str(exc)[:120], moved)
+            else:
+                until = pacing.note_block(db)
+                log.warning("YouTube asked for a break (%s); downloads wait until %s", str(exc)[:120], time.ctime(until))
             with db.conn() as c:
                 c.execute("UPDATE jobs SET state = 'queued', progress = 0, attempts = max(attempts - 1, 0), "
                           "error = ?, retry_at = NULL WHERE id = ?", (str(exc)[:2000], job_id))
@@ -356,9 +362,10 @@ def storage_full(db: Database, library_dir: Path) -> bool:
 
 
 class Worker(threading.Thread):
-    def __init__(self, db: Database, downloader, library_dir: Path, delay_s: float = pacing.BETWEEN_S):
+    def __init__(self, db: Database, downloader, library_dir: Path, delay_s: float | None = None):
         super().__init__(name="kidtube-downloads", daemon=True)
-        self.db, self.downloader, self.library_dir, self.delay_s = db, downloader, library_dir, delay_s
+        self.db, self.downloader, self.library_dir = db, downloader, library_dir
+        self.delay_s = delay_s  # a fixed wait between downloads; None for the usual varying one (pacing.gap)
         self._halt = threading.Event()
         self._size_checked = 0.0
         self._full = False
@@ -381,7 +388,7 @@ class Worker(threading.Thread):
             except Exception:
                 log.exception("job worker error")
                 worked = False
-            self._halt.wait(self.delay_s if worked else 2.0)
+            self._halt.wait((pacing.gap() if self.delay_s is None else self.delay_s) if worked else 2.0)
 
     def stop(self) -> None:
         self._halt.set()

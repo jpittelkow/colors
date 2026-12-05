@@ -10,6 +10,7 @@ that works again ends the streak. The break shows on the parents' page (activity
 """
 from __future__ import annotations
 
+import random
 import time
 
 from ..db import Database
@@ -18,9 +19,18 @@ from ..db import Database
 BLOCK_MARKERS = ("confirm you’re not a bot", "confirm you're not a bot", "http error 429", "too many requests")
 BREAKS_S: tuple[float, ...] = (3600, 3 * 3600, 6 * 3600)  # first block, second within a day, then
 STREAK_S = 24 * 3600  # a block more than this long after the last one starts the streak again
-BETWEEN_S = 15.0  # between downloads, so a long queue is not one long burst
+# Between downloads, a different wait each time, so a long queue is neither a burst nor a metronome. It was a flat
+# 15 seconds until 2026-12-05: 773 downloads went through in one day that way and the address stayed refused for
+# nine. At about a minute apart a backlog of 400 takes most of a day instead of two hours.
+BETWEEN_S: tuple[float, float] = (45.0, 90.0)
 
 UNTIL, COUNT, AT = "yt_blocked_until", "yt_block_count", "yt_block_at"
+ADDRESS = "yt_address"  # "ipv4" or "ipv6": the one YouTube last accepted (downloads/ytdlp.py), kept over a restart
+
+
+def gap() -> float:
+    """How long to wait before the next download."""
+    return random.uniform(*BETWEEN_S)
 
 
 def is_block(error: object) -> bool:

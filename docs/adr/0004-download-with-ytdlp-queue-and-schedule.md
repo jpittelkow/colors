@@ -64,3 +64,22 @@ The 6-hourly retry put 287 failed downloads back at once; the queue ran them bac
   daily check finds a newer one). It is installed into `<data>/pylib` (only yt-dlp and the yt-dlp-ejs it pins) and
   loaded in place, no restart; at startup that copy is used only while it is newer than the image's
   (`server/app/downloads/ytdlp_update.py`).
+
+## Revision 2026-12-05: the other address, and a slower queue
+
+Nothing downloaded from 2026-11-26 to 2026-12-05. YouTube answered "not a bot" to every video from the home IPv4
+address, on every yt-dlp client and with the newest yt-dlp; the break ran out every 6 hours, the first video was
+refused, and the next break began (37 in a row, 431 videos waiting). The same videos came down over IPv6 the whole
+time. The container was on Docker's bridge network, which had no IPv6, and yt-dlp picks IPv4 by itself wherever
+both exist.
+
+- YouTube refuses an address, not a machine. On "not a bot" the downloader moves to the other kind of address (IPv4
+  or IPv6) when the machine has it, and only takes a break when that one is refused too. The one that works is
+  kept in the `yt_address` setting and used for every YouTube call (`YtDlp.switch_address`,
+  `server/app/downloads/ytdlp.py`).
+- The container needs IPv6 for this: host networking on Unraid ([deploy runbook](../runbooks/deploy.md)).
+- 45 to 90 seconds between downloads, a different wait each time, in place of a flat 15. The 773 downloads of
+  2026-11-24 are the likely reason the address was refused for so long.
+- Not done: the PO token helper still sits on the bridge network and cannot make tokens for IPv6. Downloads over
+  IPv6 work without them today. Telling a parent when nothing has downloaded for a day is still the alert of
+  [ADR 0023](0023-one-docker-container-and-alerts.md), not built.

@@ -9,13 +9,28 @@ The server is one container, `kidtube`. These steps use an Unraid host as the ex
 | App data (database, cookies file, your own characters) | `/mnt/user/appdata/kidtube` → `/data` |
 | Videos | `/mnt/user/Media/Kids` → `/library` |
 | Runs as | `--user 99:100` (nobody:users on Unraid) |
+| Network | `host`, so the server can reach YouTube over IPv6 as well as IPv4 (see below) |
 | Image | `kidtube:latest`, built on the host from the repo |
 
 Without Unraid:
 
 ```bash
 docker build -t kidtube .
-docker run -d --name kidtube -p 8460:8460 -v /path/to/data:/data -v /path/to/videos:/library   -e KIDTUBE_ADMIN_PASSWORD=change-me kidtube
+docker run -d --name kidtube --network host -v /path/to/data:/data -v /path/to/videos:/library   -e KIDTUBE_ADMIN_PASSWORD=change-me kidtube
+```
+
+## Host networking, for IPv6
+
+YouTube refuses an address, not a machine: when it answers "Sign in to confirm you're not a bot" on IPv4 it often
+still serves the same line over IPv6. The server moves to the other one by itself (ADR 0004), but only if the
+container has both, and Docker's default bridge network has no IPv6. So the container runs on the host's network
+(`Network: host` in the template; the port mapping is then ignored and the server listens on 8460 directly).
+Without IPv6 on the host, `-p 8460:8460` on the bridge works as before.
+
+Which one is in use: the `yt_address` setting, and the log says "going on over ipv6" when it moves. To check by hand:
+
+```bash
+ssh <host> 'docker exec kidtube python -m yt_dlp --simulate --force-ipv6 "https://www.youtube.com/watch?v=<id>"'
 ```
 
 ## Update after a change

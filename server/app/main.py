@@ -17,7 +17,7 @@ from .channel_pics import ChannelPics
 from .config import Config
 from .db import Database, migrate
 from .downloads.jobs import Worker
-from .downloads import ytdlp_update
+from .downloads import pacing, ytdlp_update
 from .downloads.ytdlp import YtDlp
 from .jobs_registry import Registry
 from .security import Signer, hash_password
@@ -63,7 +63,10 @@ def create_app(cfg: Config | None = None, downloader=None) -> FastAPI:
     app.state.db = db
     app.state.signer = Signer(db)
     app.state.proxy_secret = _read_proxy_secret(cfg.data_dir / "proxy-secret")
-    app.state.downloader = downloader or YtDlp(cfg.library_dir, cfg.data_dir / "cookies.txt", cfg.ffmpeg_dir, cfg.pot_url)
+    if downloader is None:
+        downloader = YtDlp(cfg.library_dir, cfg.data_dir / "cookies.txt", cfg.ffmpeg_dir, cfg.pot_url)
+        downloader.use_address(db.get_setting(pacing.ADDRESS))  # IPv4 or IPv6, whichever YouTube last accepted
+    app.state.downloader = downloader
     app.state.pics = ChannelPics(db, app.state.downloader, cfg.data_dir)
     app.state.registry = Registry(db, app.state, background.all_jobs())
 

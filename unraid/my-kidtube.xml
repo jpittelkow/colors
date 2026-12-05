@@ -3,7 +3,7 @@
   <Name>kidtube</Name>
   <Repository>kidtube:latest</Repository>
   <Registry/>
-  <Network>bridge</Network>
+  <Network>host</Network>
   <MyIP/>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>

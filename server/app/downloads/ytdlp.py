@@ -188,6 +188,12 @@ class YtDlp:
         if self.address != pool.ROUTE:  # the pool rests the one address YouTube refused; its other exits go on
             self._refused[self.address or "ipv4"] = now  # left alone, the system (and yt-dlp) use IPv4
         moved = self._next(now)
+        if not moved and self.address == pool.ROUTE:
+            # Every other route is resting, but the pool rested only the one address YouTube refused: if it still has
+            # an exit free, stay on it (the next job gets another exit) rather than call a break.
+            self.pool.forget()
+            if self.pool.usable(now):
+                moved = pool.ROUTE
         if moved:
             self.address = moved
         return moved

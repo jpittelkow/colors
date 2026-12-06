@@ -116,6 +116,20 @@ def test_a_refusal_over_the_pool_is_reported_and_does_not_rest_the_whole_pool(yt
     assert y.next_route() == "pool"  # so its turn comes round again
 
 
+def test_a_refused_pool_with_exits_free_is_kept_when_every_other_route_rests(yt):
+    """The pool rests only the address YouTube refused; with the other routes resting it is no reason for a break."""
+    y, p = yt
+    for name in ("ipv4", "ipv6", "miami"):
+        y.address = name
+        y.switch_address()
+    assert y.address == "pool"
+    assert y.switch_address() == "pool"  # refused over the pool: another of its exits takes the next job
+    assert p.calls.count(("status",)) >= 1
+    p.free, p.next_free = 0, "2099-01-01T00:00:00Z"
+    y.pool.forget()
+    assert y.switch_address() is None  # nothing free anywhere: now it is a break
+
+
 def test_a_pool_with_nothing_free_for_youtube_is_skipped(yt, monkeypatch):
     y, p = yt
     p.free, p.next_free = 0, "2099-01-01T00:00:00Z"

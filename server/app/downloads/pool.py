@@ -160,6 +160,10 @@ class PoolState:
             self.wait_until = max(self.wait_until, self._next_free)
         return self._free
 
+    def forget(self) -> None:
+        """Ask the pool again next time instead of using what it said last (it has just rested an address)."""
+        self._asked = 0.0
+
     def rest(self, seconds: float, now: float | None = None) -> None:
         """Leave the pool alone for a while (its proxy refused for want of a free exit, or is down)."""
         now = time.time() if now is None else now

@@ -134,6 +134,9 @@ others. Its own rotation and rests stay in charge.
 - **After a download colors reports** "fine", or "refused" with YouTube's words. A refusal makes the pool rest that one
   address for YouTube. colors does **not** rest the pool route as it rests a tunnel: its other exits go on, and its
   turn comes round again. A search, a look at a channel or a cookies check ends its job with no report.
+  If every other route is resting when YouTube refuses an address of the pool's, colors asks the pool again and stays
+  on it while it has an exit free for YouTube; only when it has none is it a break (added 2026-12-07, after a break
+  was called with eight exits free).
 - **When the pool has nothing free for YouTube**, it is skipped until the time it gives. colors asks it at most every
   30 seconds. When the pool's proxy refuses or cannot be reached, the download goes back in the queue without using
   up a try and the next route takes it. After a wrong key (407) the pool is left alone for 15 minutes; after

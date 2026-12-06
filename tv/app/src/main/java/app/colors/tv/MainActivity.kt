@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -145,8 +147,17 @@ class MainActivity : ComponentActivity() {
             ProvideScale {
                 Box(Modifier.fillMaxSize().background(C.Sky)) {
                     val sc = stack.last()
+                    // A screen behind another keeps what it saved (rememberSaveable: the scroll, the focused video),
+                    // so Back lands where the child left it (2026-12-06). A screen that leaves the stack forgets it.
+                    val saved = rememberSaveableStateHolder()
+                    val kept = remember { mutableSetOf<String>() }
+                    val keys = stack.mapIndexed { i, entry -> "$i:${entry.hashCode()}" }
+                    SideEffect {
+                        (kept - keys.toSet()).forEach { saved.removeState(it) }
+                        kept.clear(); kept.addAll(keys)
+                    }
                     // Each screen starts fresh, even when one player replaces another.
-                    key(stack.size, sc) { when (sc) {
+                    key(stack.size, sc) { saved.SaveableStateProvider(keys.last()) { when (sc) {
                         Screen.Start -> StartScreen(nav)
                         is Screen.Server -> ServerScreen(nav, sc.problem)
                         Screen.Pairing -> PairingScreen(nav)
@@ -159,7 +170,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.Player -> PlayerScreen(nav, sc.profile, sc.itemId, sc.chain, sc.fromStart)
                         is Screen.Between -> BetweenScreen(nav, sc.profile, sc.played, sc.next, sc.chain)
                         is Screen.Stopped -> StoppedScreen(nav, sc.profile, sc.time, sc.note)
-                    } }
+                    } } }
                 }
             }
         }

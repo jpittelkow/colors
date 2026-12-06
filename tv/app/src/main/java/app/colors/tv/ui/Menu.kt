@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -185,6 +186,7 @@ fun ChannelsScreen(nav: Nav, profile: Profile) {
     val s = LocalScale.current
     var tiles by remember { mutableStateOf<List<ChannelTile>?>(null) }
     val first = remember { FocusRequester() }
+    val back = rememberGridReturn()
     val stamp = rememberLimitStamp(nav, profile.id)
     LaunchedEffect(profile.id, stamp) { tiles = try { nav.api.channels(profile.id) } catch (e: Exception) { emptyList() } }
     // Five circles fit beside the menu, so the menu stays.
@@ -192,14 +194,16 @@ fun ChannelsScreen(nav: Nav, profile: Profile) {
         val t = tiles ?: return@MenuFrame
         BasicText("Channels", Modifier.offset(x = s(84), y = s(64)), style = text(56, playful = true))
         if (t.isEmpty()) return@MenuFrame Empty("No channels to watch right now.")
+        val focusAt = back.focusIndex(t.map { it.id })
         LazyVerticalGrid(
-            GridCells.Fixed(5), Modifier.fillMaxSize().padding(top = s(190)),
+            GridCells.Fixed(5), Modifier.fillMaxSize().padding(top = s(190)), state = back.grid,
             contentPadding = PaddingValues(start = s(56), end = s(232), bottom = s(120)),
             verticalArrangement = Arrangement.spacedBy(s(36)),
         ) {
             itemsIndexed(t, key = { _, c -> c.id }) { i, c ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    Focusable({ nav.go(Screen.Channel(profile, c.id)) }, if (i == 0) Modifier.focusRequester(first) else Modifier) { focused ->
+                    Focusable({ nav.go(Screen.Channel(profile, c.id)) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
+                        onFocus = { back.focused(i, c.id) }) { focused ->
                         Column(Modifier.width(s(290)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s(14))) {
                             Box(
                                 Modifier.size(s(232)).border(s(8), if (focused) C.Plate else Color.Transparent, CircleShape)
@@ -214,7 +218,7 @@ fun ChannelsScreen(nav: Nav, profile: Profile) {
                 }
             }
         }
-        LaunchedEffect(t.size) { first.soon() }
+        LaunchedEffect(t.size) { back.land(first) }
     }
 }
 
@@ -225,8 +229,9 @@ fun ShelfScreen(nav: Nav, profile: Profile, kind: String) {
     val s = LocalScale.current
     val menu = Menu.entries.first { it.kind == kind }
     var page by remember { mutableStateOf<Container?>(null) }
-    var col by remember { mutableIntStateOf(0) }
+    var col by rememberSaveable { mutableIntStateOf(0) }
     val first = remember { FocusRequester() }
+    val back = rememberGridReturn()
     val stamp = rememberLimitStamp(nav, profile.id)
     LaunchedEffect(kind, stamp) { page = try { nav.api.shelf(kind, profile.id) } catch (e: Exception) { Container(0, menu.label, emptyList()) } }
     MenuFrame(nav, profile, menu, menuWanted = col == 0, time = null) {
@@ -235,16 +240,18 @@ fun ShelfScreen(nav: Nav, profile: Profile, kind: String) {
         if (p.cards.isEmpty()) return@MenuFrame Empty(
             when (kind) { "recent" -> "Nothing watched yet."; "picked" -> "Nothing to recommend yet."; else -> "Nothing new right now." },
         )
+        val focusAt = back.focusIndex(p.cards.map { it.id })
         LazyVerticalGrid(
-            GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(190)),
+            GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(190)), state = back.grid,
             contentPadding = PaddingValues(start = s(72), end = s(72), bottom = s(200)),
             horizontalArrangement = Arrangement.spacedBy(s(12)), verticalArrangement = Arrangement.spacedBy(s(40)),
         ) {
             itemsIndexed(p.cards, key = { _, c -> c.id }) { i, c ->
-                VideoCard(c, { startPlaying(nav, profile, c) }, if (i == 0) Modifier.focusRequester(first) else Modifier, onFocus = { col = i % 3 })
+                VideoCard(c, { startPlaying(nav, profile, c) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
+                    onFocus = { col = i % 3; back.focused(i, c.id) })
             }
         }
-        LaunchedEffect(p.cards.size) { first.soon() }
+        LaunchedEffect(p.cards.size) { back.land(first) }
     }
 }
 

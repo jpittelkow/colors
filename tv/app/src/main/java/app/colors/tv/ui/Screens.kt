@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -263,9 +264,13 @@ private const val ROW_PITCH = 630
 fun HomeScreen(nav: Nav, profile: Profile) {
     val s = LocalScale.current
     var home by remember { mutableStateOf<Home?>(null) }
-    var focusedRow by remember { mutableIntStateOf(0) }
-    var focusedCol by remember { mutableIntStateOf(0) }
+    // Saved while a video plays on top (MainActivity), so Back comes to the same row and video (2026-12-06).
+    var focusedRow by rememberSaveable { mutableIntStateOf(0) }
+    var focusedCol by rememberSaveable { mutableIntStateOf(0) }
+    var focusedRowId by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedCardId by rememberSaveable { mutableStateOf<Int?>(null) }
     val list = rememberLazyListState()
+    var landed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     val peekPx = with(LocalDensity.current) { s(432).roundToPx() }
@@ -292,6 +297,10 @@ fun HomeScreen(nav: Nav, profile: Profile) {
             if (h.rows.isEmpty()) return@run Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 BasicText("Nothing to watch yet. Ask a grown-up to add some videos.", style = text(40, playful = true))
             }
+            // Where the focus goes once the rows are in: the video it was on before, found again by row and video.
+            val (backRow, backCol) = remember(h.rows.isEmpty()) {
+                returnSpot(h.rows.map { r -> r.id to r.cards.map { it.id } }, focusedRowId, focusedCardId, focusedRow, focusedCol)
+            }
             LazyColumn(
                 state = list, modifier = Modifier.fillMaxSize(), userScrollEnabled = false,
                 contentPadding = PaddingValues(top = s(126), bottom = s(1080 - 126 - ROW_PITCH)),
@@ -301,13 +310,18 @@ fun HomeScreen(nav: Nav, profile: Profile) {
                         BasicText(row.title.uppercase(), Modifier.padding(start = s(84)).height(s(57)),
                             style = text(34, FontWeight.Bold, color = if (ri == focusedRow) C.Plate else C.Muted))
                         val rowState = rememberLazyListState()
+                        // Coming back: put that row's video in reach before it is focused (as onFocus scrolls it).
+                        if (!landed && ri == backRow && backCol > 0) LaunchedEffect(Unit) {
+                            if (backCol >= 2) rowState.scrollToItem(backCol - 2, peekPx) else rowState.scrollToItem(0)
+                        }
                         LazyRow(state = rowState, contentPadding = PaddingValues(start = s(72), end = s(400)), horizontalArrangement = Arrangement.spacedBy(s(48))) {
                             itemsIndexed(row.cards, key = { _, c -> c.id }) { ci, card ->
                                 VideoCard(
                                     card, onClick = { startPlaying(nav, profile, card) },
-                                    modifier = if (ri == 0 && ci == 0) Modifier.focusRequester(first) else Modifier,
+                                    // Arriving, the video to come back to; after that, as before, the first.
+                                    modifier = if (if (landed) ri == 0 && ci == 0 else ri == backRow && ci == backCol) Modifier.focusRequester(first) else Modifier,
                                     onFocus = {
-                                        focusedRow = ri; focusedCol = ci
+                                        focusedRow = ri; focusedCol = ci; focusedRowId = row.id; focusedCardId = card.id
                                         scope.launch { list.animateScrollToItem(ri) }
                                         scope.launch {
                                             // The focused card sits second, the one before it cut off on the left.
@@ -323,7 +337,11 @@ fun HomeScreen(nav: Nav, profile: Profile) {
                     }
                 }
             }
-            LaunchedEffect(h.rows.size) { first.soon() }
+            LaunchedEffect(h.rows.size) {
+                if (!landed) list.scrollToItem(backRow)
+                first.soon()
+                landed = true
+            }
         }
     }
 }
@@ -359,6 +377,7 @@ fun ChannelScreen(nav: Nav, profile: Profile, containerId: Int) {
     val s = LocalScale.current
     var page by remember { mutableStateOf<Container?>(null) }
     val first = remember { FocusRequester() }
+    val back = rememberGridReturn()
     val stamp = rememberLimitStamp(nav, profile.id)
     LaunchedEffect(containerId, stamp) {
         page = try { nav.api.container(containerId, profile.id) } catch (e: Exception) { nav.back(); null }
@@ -367,16 +386,18 @@ fun ChannelScreen(nav: Nav, profile: Profile, containerId: Int) {
     Box(Modifier.fillMaxSize().background(C.ChannelBg)) {
         if (p == null) return@Box
         BasicText(p.title, Modifier.offset(x = s(96), y = s(72)), style = text(56, playful = true))
+        val focusAt = back.focusIndex(p.cards.map { it.id })
         LazyVerticalGrid(
-            GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(204)),
+            GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(204)), state = back.grid,
             contentPadding = PaddingValues(start = s(84), end = s(84), bottom = s(200)),
             horizontalArrangement = Arrangement.spacedBy(s(12)), verticalArrangement = Arrangement.spacedBy(s(108)),
         ) {
             itemsIndexed(p.cards, key = { _, c -> c.id }) { i, c ->
-                VideoCard(c, { startPlaying(nav, profile, c) }, if (i == 0) Modifier.focusRequester(first) else Modifier)
+                VideoCard(c, { startPlaying(nav, profile, c) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
+                    onFocus = { back.focused(i, c.id) })
             }
         }
-        LaunchedEffect(p.cards.size) { first.soon() }
+        LaunchedEffect(p.cards.size) { back.land(first) }
     }
 }
 

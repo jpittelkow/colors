@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..curation import blocklist, unwatched
 from ..db import Database
-from ..downloads import cookies, jobs, loudness, stall, subscriptions
+from ..downloads import cookies, jobs, loudness, pacing, stall, subscriptions
 from ..limits import clock
 from ..rules import pipeline
 from ..sources import plex
@@ -617,6 +617,7 @@ class SettingsIn(BaseModel):
     storage_cap_gb: int | None = Field(default=None, ge=1, le=100000)
     level_volume: bool | None = None
     unwatched_days: int | None = Field(default=None, ge=1, le=365)
+    download_wait_s: int | None = Field(default=None, ge=0, le=3600)
 
 
 @router.get("/settings")
@@ -643,6 +644,7 @@ def settings_get(request: Request) -> dict:
         "level_volume": loudness.is_on(db),
         "loudness": loudness.counts(db),
         "unwatched_days": unwatched.days_setting(db),
+        "download_wait_s": pacing.wait_s(db),
     }
 
 
@@ -664,6 +666,8 @@ def settings_put(body: SettingsIn, request: Request) -> dict:
         db.set_setting("level_volume", "1" if body.level_volume else "0")
     if body.unwatched_days is not None:
         db.set_setting("unwatched_days", str(body.unwatched_days))
+    if body.download_wait_s is not None:
+        db.set_setting(pacing.WAIT, str(body.download_wait_s))
     return settings_get(request)
 
 

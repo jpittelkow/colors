@@ -401,7 +401,7 @@ class Worker(threading.Thread):
             except Exception:
                 log.exception("job worker error")
                 worked = False
-            self._halt.wait((pacing.gap() if self.delay_s is None else self.delay_s) if worked else 2.0)
+            self._halt.wait((pacing.gap(self.db) if self.delay_s is None else self.delay_s) if worked else 2.0)
 
     def stop(self) -> None:
         self._halt.set()

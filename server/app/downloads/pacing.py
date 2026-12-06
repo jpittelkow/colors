@@ -23,15 +23,31 @@ STREAK_S = 24 * 3600  # a block more than this long after the last one starts th
 # 15 seconds until 2026-12-05: 773 downloads went through in one day that way and the home address stayed refused.
 # 45 to 90 seconds was still too fast for one address: about 50 videos in 78 minutes and that one was refused too.
 # At about three minutes apart a backlog of 400 takes a day; new videos are a handful a day, so they do not wait.
-BETWEEN_S: tuple[float, float] = (120.0, 240.0)
+# Since the download pool (2026-12-06) each download can leave from a different address, so the wait is a setting
+# (Settings › Wait between downloads): the gap is a third either side of it, so the 3 minutes default is 2 to 4.
+WAIT = "download_wait_s"
+WAIT_DEFAULT_S = 180
+WAIT_MAX_S = 3600
+SPREAD = 1 / 3
+BETWEEN_S: tuple[float, float] = (WAIT_DEFAULT_S * (1 - SPREAD), WAIT_DEFAULT_S * (1 + SPREAD))
 
 UNTIL, COUNT, AT = "yt_blocked_until", "yt_block_count", "yt_block_at"
 ADDRESS = "yt_address"  # the route in use ("ipv4", "ipv6" or one from KIDTUBE_ROUTES), kept over a restart
 
 
-def gap() -> float:
-    """How long to wait before the next download."""
-    return random.uniform(*BETWEEN_S)
+def wait_s(db: Database | None) -> int:
+    """The wait between downloads a parent set (seconds), or the default."""
+    try:
+        v = int(float(db.get_setting(WAIT))) if db is not None and db.get_setting(WAIT) not in (None, "") else WAIT_DEFAULT_S
+    except ValueError:
+        v = WAIT_DEFAULT_S
+    return max(0, min(WAIT_MAX_S, v))
+
+
+def gap(db: Database | None = None) -> float:
+    """How long to wait before the next download: a different time each time, around the set wait."""
+    w = wait_s(db)
+    return random.uniform(w * (1 - SPREAD), w * (1 + SPREAD))
 
 
 def is_block(error: object) -> bool:

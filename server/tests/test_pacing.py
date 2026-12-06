@@ -160,3 +160,14 @@ def test_routes_from_the_environment(monkeypatch):
 def test_the_wait_between_downloads_varies():
     waits = {pacing.gap() for _ in range(50)}
     assert len(waits) > 1 and all(pacing.BETWEEN_S[0] <= w <= pacing.BETWEEN_S[1] for w in waits)
+
+
+def test_the_wait_between_downloads_is_a_setting(env):
+    assert env.client.get("/api/admin/settings").json()["download_wait_s"] == pacing.WAIT_DEFAULT_S
+    assert env.client.put("/api/admin/settings", json={"download_wait_s": 30}).json()["download_wait_s"] == 30
+    waits = {pacing.gap(env.db) for _ in range(50)}
+    assert len(waits) > 1 and all(20 <= w <= 40 for w in waits)
+    env.client.put("/api/admin/settings", json={"download_wait_s": 0})
+    assert pacing.gap(env.db) == 0
+    assert env.client.put("/api/admin/settings", json={"download_wait_s": -1}).status_code == 422
+    assert env.client.put("/api/admin/settings", json={"download_wait_s": 3601}).status_code == 422

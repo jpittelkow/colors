@@ -1407,7 +1407,17 @@ async function viewSettingsMenu() {
         sub("AI", "Ideas for you, a “Picked for you” row for the boys", val(ai.enabled ? "On" : "Off"), "ai"),
         sub("Home Assistant", "Buttons and sensors for the house", val("›"), "home-assistant"),
         sub("YouTube sign-in", "A cookies file from a spare account, for when YouTube asks to sign in", cookieValue(ck.state), "youtube-cookies"),
-        sub("Download pool", "A pool of VPN exits that takes turns with the other download routes", poolValue(dpool), "download-pool")),
+        sub("Download pool", "A pool of VPN exits that takes turns with the other download routes", poolValue(dpool), "download-pool"),
+        row(h("label", { for: "download_wait" }, "Wait between downloads"),
+          h("span", { class: "kt-row", style: "margin-left:auto; flex-wrap:nowrap" },
+            h("input", { id: "download_wait", class: "kt-input num", type: "number", min: 0, max: 3600, step: 5, value: st.download_wait_s ?? 180,
+              onchange: (e) => run(async () => {
+                const n = Math.max(0, Math.min(3600, Math.round(+e.target.value || 0)));
+                e.target.value = n;
+                await api("/settings", { method: "PUT", body: { download_wait_s: n } });
+                toast(n ? `About ${n} seconds between downloads, from the next one` : "No wait between downloads, from the next one");
+              }) }), h("span", { class: "kt-muted" }, "seconds")),
+          "Varies a third either way. Lower with the pool on; raise it if YouTube starts refusing")),
       group("This page",
         sub("Appearance", null, val(theme), "appearance"),
         sub("Change password", null, val("›"), "password"))),

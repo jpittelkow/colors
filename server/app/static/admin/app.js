@@ -2016,11 +2016,15 @@ async function viewPlexConnect() {
       toast("Connected");
       viewPlexConnect();
     }) }, st.connected ? "Save" : "Connect")];
+  const disconnect = h("button", { class: "kt-btn kt-btn--danger", type: "button", style: "align-self:flex-start", onclick: () => {
+    if (!disconnect.dataset.sure) { disconnect.dataset.sure = "1"; disconnect.textContent = "Tap again: Plex videos stop playing"; return; }
+    run(async () => { await api("/plex", { method: "DELETE" }); toast("Plex disconnected. The saved token is gone."); viewPlexConnect(); });
+  } }, "Disconnect Plex");
   screen("Plex", { back: "settings", narrow: true },
     st.connected ? h("div", { class: "kt-list" }, row(`Connected to ${st.name}`, h("span", { class: "kt-tag kt-tag--ok" }, "On"), `${(st.allowed || []).length} shows and movies allowed`))
       : h("p", { style: "margin:0" }, st.error ? h("span", { class: "err" }, st.error) : "Connect Plex to bring shows and movies you already own into the boys' app. Nothing in Plex changes."),
     st.connected ? h("a", { class: "kt-btn kt-btn--primary", href: "#plex", style: "align-self:flex-start" }, "Browse and allow") : null,
-    st.connected ? h("details", { class: "more-opts" }, h("summary", {}, "Change the connection"), h("div", { class: "kt-stack", style: "padding-top:12px" }, form)) : h("div", { class: "panel" }, form));
+    st.connected ? h("details", { class: "more-opts" }, h("summary", {}, "Change the connection"), h("div", { class: "kt-stack", style: "padding-top:12px" }, form, disconnect)) : h("div", { class: "panel" }, form));
 }
 
 // #tvs/<code> comes from the QR code on the TV's pairing screen (ADR 0039): the code arrives filled in.
@@ -2519,7 +2523,14 @@ async function viewSafety() {
 
 async function viewHomeAssistant() {
   const a = await api("/automation");
-  const keyBox = h("code", { style: "word-break:break-all; user-select:all" }, a.key || "No key yet");
+  // The key stays hidden (last four only) until "Show"; showing or copying fetches it on purpose (ADR 0020).
+  const keyBox = h("code", { style: "word-break:break-all; user-select:all" }, a.has_key ? `Key ending ${a.hint}` : "No key: Home Assistant can't reach the app");
+  let shown = "";
+  const reveal = async () => shown || (shown = (await api("/automation/key/reveal", { method: "POST" })).key);
+  const off = h("button", { class: "kt-btn kt-btn--danger", type: "button", onclick: () => {
+    if (!off.dataset.sure) { off.dataset.sure = "1"; off.textContent = "Tap again: Home Assistant stops working"; return; }
+    run(async () => { await api("/automation/key", { method: "DELETE" }); toast("Home Assistant access is off"); viewHomeAssistant(); });
+  } }, "Turn off");
   const base = `${location.origin}/api/automation/v1`;
   screen("Home Assistant", { back: "settings" },
     h("h2", { class: "kt-label" }, "Vacation mode"),
@@ -2531,13 +2542,19 @@ async function viewHomeAssistant() {
     h("div", { class: "panel" },
       keyBox,
       h("div", { class: "kt-row" },
-        a.key ? h("button", { class: "kt-btn", type: "button", onclick: () => navigator.clipboard.writeText(keyBox.textContent).then(() => toast("Copied"), () => toast("Select the key and copy it")) }, "Copy") : null,
+        a.has_key ? h("button", { class: "kt-btn", type: "button", onclick: () => run(async () => { keyBox.textContent = await reveal(); }) }, "Show") : null,
+        a.has_key ? h("button", { class: "kt-btn", type: "button", onclick: () => run(async () => {
+          const k = await reveal();
+          await navigator.clipboard.writeText(k).then(() => toast("Copied"), () => { keyBox.textContent = k; toast("Select the key and copy it"); });
+        }) }, "Copy") : null,
         h("button", { class: "kt-btn kt-btn--quiet", type: "button", onclick: () => run(async () => {
           const r = await api("/automation/key", { method: "POST" });
+          shown = r.key;
           keyBox.textContent = r.key;
-          toast(a.key ? "New key made. The old one no longer works." : "Key made");
-          a.key = r.key;
-        }) }, a.key ? "Make a new key" : "Make a key"))),
+          toast(a.has_key ? "New key made. The old one no longer works." : "Key made");
+          a.has_key = true;
+        }) }, a.has_key ? "Make a new key" : "Make a key"),
+        a.has_key ? off : null)),
     h("p", { class: "kt-muted", style: "margin:0" }, "Send it as “Authorization: Bearer <key>”. The example Home Assistant setup is in the project at docs/home-assistant/kidtube.yaml."),
     h("p", { class: "kt-muted", style: "margin:0" }, "The status also says when videos wait and nothing has downloaded for a day (downloads_stalled), with a message ready to send. The example setup sends it to your phone once per stall."),
     h("h2", { class: "kt-label" }, "Addresses"),

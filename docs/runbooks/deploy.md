@@ -122,6 +122,23 @@ To restore one: stop the container, copy it over `kidtube.db` (and delete `kidtu
 `KIDTUBE_ADMIN_PASSWORD` in the template sets the parents' password once, if none is set yet. After that it is
 ignored; change the password in the page (More, Change password), which also signs out other sessions.
 
+## Locked out of the parents' page
+
+Forgot the password? Set a new one from the server (it asks twice, echoes nothing, and signs out every browser):
+
+```bash
+ssh -t <host> 'docker exec -it kidtube python -m app.reset_password'
+```
+
+Changing `KIDTUBE_ADMIN_PASSWORD` does nothing once a password exists; this command is the way back in.
+
+## Keys
+
+- **Home Assistant key** (More › Home Assistant): shown as its last four characters; Show and Copy fetch it on purpose.
+  Make a new key to rotate it, or Turn off to stop Home Assistant reaching the app.
+- **Plex token** (More › Plex): Change the connection to replace it, Disconnect Plex to forget it. Disconnect also
+  overrides a `KIDTUBE_PLEX_TOKEN` in the template.
+
 ## yt-dlp needs a JavaScript runtime
 
 YouTube now needs a JavaScript runtime to solve its player challenges. The image ships deno. yt-dlp rejects old

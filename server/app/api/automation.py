@@ -138,10 +138,32 @@ def vacation(body: VacationIn, request: Request) -> dict:
 # ---- the key, managed from the parents' page ------------------------------------------------------------------------
 
 
+def _hint(key: str) -> str:
+    return f"…{key[-4:]}" if key else ""
+
+
 @admin_router.get("/automation")
 def key_get(request: Request) -> dict:
+    """The key itself is never sent here, only whether one exists and its last four characters. Showing it in full
+    is a separate, deliberate call (`/automation/key/reveal`)."""
     db = _db(request)
-    return {"key": db.get_setting("automation_key") or "", "vacation_mode": db.get_setting("vacation_mode") == "1"}
+    key = db.get_setting("automation_key") or ""
+    return {"has_key": bool(key), "hint": _hint(key), "vacation_mode": db.get_setting("vacation_mode") == "1"}
+
+
+@admin_router.post("/automation/key/reveal")
+def key_reveal(request: Request) -> dict:
+    key = _db(request).get_setting("automation_key") or ""
+    if not key:
+        raise HTTPException(404, "There is no key yet.")
+    return {"key": key}
+
+
+@admin_router.delete("/automation/key")
+def key_delete(request: Request) -> dict:
+    """Turn Home Assistant access off: with no key, every automation call is refused."""
+    _db(request).set_setting("automation_key", "")
+    return {"has_key": False, "hint": ""}
 
 
 @admin_router.post("/automation/key")
@@ -149,7 +171,7 @@ def key_new(request: Request) -> dict:
     """Make a new key. The old one stops working."""
     key = secrets.token_urlsafe(24)
     _db(request).set_setting("automation_key", key)
-    return {"key": key}
+    return {"key": key, "has_key": True, "hint": _hint(key)}
 
 
 @admin_router.post("/automation/vacation")

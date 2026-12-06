@@ -510,12 +510,23 @@ def plex_config(body: PlexConfig, request: Request) -> dict:
         raise HTTPException(422, "Use an address like http://192.168.1.10:32400")
     old_url, _ = plex.config(db)
     token = (body.token or "").strip()
-    if url != old_url and not token:
+    _, saved_token = plex.config(db)
+    if (url != old_url or not saved_token) and not token:
         # A new address must come with the token again, so a saved token is never sent somewhere new.
-        raise HTTPException(422, "Enter the Plex token again when changing the address.")
+        raise HTTPException(422, "Enter the Plex token again when changing the address." if saved_token else "Enter the Plex token.")
     db.set_setting("plex_url", url)
     if token:
         db.set_setting("plex_token", token)
+        db.set_setting("plex_disconnected", "0")
+    return plex.status(db)
+
+
+@router.delete("/plex")
+def plex_disconnect(request: Request) -> dict:
+    """Forget the Plex token. Allowed shows stay listed but won't play until Plex is connected again."""
+    db = _db(request)
+    db.set_setting("plex_token", "")
+    db.set_setting("plex_disconnected", "1")
     return plex.status(db)
 
 

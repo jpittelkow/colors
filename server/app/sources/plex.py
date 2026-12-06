@@ -29,6 +29,8 @@ MAX_HEIGHT = 1080
 
 def config(db: Database) -> tuple[str, str]:
     url = db.get_setting("plex_url") or os.environ.get("KIDTUBE_PLEX_URL", "")
+    if db.get_setting("plex_disconnected") == "1":
+        return url.rstrip("/"), ""  # Disconnect wins over a token in the environment too
     token = db.get_setting("plex_token") or os.environ.get("KIDTUBE_PLEX_TOKEN", "")
     return url.rstrip("/"), token
 

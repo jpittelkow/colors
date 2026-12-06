@@ -10,6 +10,7 @@ avatars and names; the canvases are the copies of record.
 | Design system (2026-11-22) | Tokens, `kt-` components and brand notes behind the parents' page | https://claude.ai/artifact/Mdgjq3sGNmCDeEFCkrqzgp |
 | TV app, v1 (2026-11-23) | 15 screens: who's watching, home, channel, player, last one, time's up, pairing, parent gate and more | https://claude.ai/artifact/RD2DC4tJNLgQvYK37gh6y5 |
 | YouTube sign-in (2026-12-06) | Settings › YouTube sign-in: no file yet, in use, an upload refused, and the new Settings row (ADR 0004) | https://claude.ai/artifact/MefvcvYcCpcKh4uzfj6XKP |
+| Download pool (2026-12-07) | Settings › Download pool: not set up, in use, nothing free for YouTube, the pool not answering, a key refused, and the new Settings row (ADR 0004). Drawn after the screen was built | https://claude.ai/artifact/2FWU9jDjabd7tr4AtY4dqo |
 | Between videos | The screen after a video ends (ADR 0044) | [between-videos.html](between-videos.html), in this repo |
 
 The TV's look itself is measured, not drawn: see [reference.md](reference.md).

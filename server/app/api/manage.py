@@ -9,11 +9,12 @@ import shutil
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ..curation import blocklist, unwatched
 from ..db import Database
-from ..downloads import jobs, loudness, stall, subscriptions
+from ..downloads import cookies, jobs, loudness, stall, subscriptions
 from ..limits import clock
 from ..rules import pipeline
 from ..sources import plex
@@ -519,6 +520,35 @@ def plex_config(body: PlexConfig, request: Request) -> dict:
         db.set_setting("plex_token", token)
         db.set_setting("plex_disconnected", "0")
     return plex.status(db)
+
+
+@router.get("/youtube-cookies")
+def youtube_cookies(request: Request) -> dict:
+    """The YouTube sign-in file: whether it is in use, never its contents (ADR 0004)."""
+    return request.app.state.cookies.status()
+
+
+@router.put("/youtube-cookies")
+async def youtube_cookies_add(request: Request) -> dict:
+    """A new cookies.txt, as the raw body. Put in use only after YouTube accepts it; otherwise nothing changes."""
+    data = await request.body()
+    if len(data) > cookies.MAX_BYTES:
+        raise HTTPException(413, "The file is over 1 MB. A cookies file is a few KB.")
+    try:
+        return await run_in_threadpool(request.app.state.cookies.add, data)
+    except cookies.Refused as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/youtube-cookies/check")
+async def youtube_cookies_check(request: Request) -> dict:
+    return await run_in_threadpool(request.app.state.cookies.check)
+
+
+@router.delete("/youtube-cookies")
+def youtube_cookies_remove(request: Request) -> dict:
+    """Delete the file from the server: downloads go back to working without an account."""
+    return request.app.state.cookies.remove()
 
 
 @router.delete("/plex")

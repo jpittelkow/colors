@@ -23,6 +23,10 @@ channel can have thousands of uploads we do not want.
 - A cookies file is supported, from a **throwaway Google account only**, never a family account: an account used this
   way can be flagged. When several downloads in a row fail with the same error, the server raises an alert
   ([ADR 0023](0023-one-docker-container-and-alerts.md)) instead of retrying forever.
+  Since 2026-12-06 it is added on the parents' page (Settings › YouTube sign-in), not by copying a file into `/data`:
+  the server checks a new file with YouTube before using it (a refused file changes nothing), checks the file in use
+  once a day and stops using it when YouTube refuses it (the Settings row and the Home Assistant status field
+  `youtube_cookies` then read "Not accepted"), never shows its contents, and Remove deletes it.
 - A video already in the library is never downloaded twice (keyed on the YouTube video id).
 - Downloading a video does **not** make it visible to a child. Approval is separate
   ([ADR 0009](0009-nothing-is-shown-unless-approved.md)).

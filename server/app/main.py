@@ -16,6 +16,7 @@ from .api import admin, ai, automation, downloads, extras, manage, tv
 from .channel_pics import ChannelPics
 from .config import Config
 from .db import Database, migrate
+from .downloads.cookies import Cookies
 from .downloads.jobs import Worker
 from .downloads import pacing, ytdlp_update
 from .downloads.ytdlp import YtDlp
@@ -68,6 +69,7 @@ def create_app(cfg: Config | None = None, downloader=None) -> FastAPI:
                            cfg.routes)
         downloader.use_address(db.get_setting(pacing.ADDRESS))  # go on with the route used last
     app.state.downloader = downloader
+    app.state.cookies = Cookies(cfg.data_dir, db, downloader)  # the YouTube sign-in file (ADR 0004)
     app.state.pics = ChannelPics(db, app.state.downloader, cfg.data_dir)
     app.state.registry = Registry(db, app.state, background.all_jobs())
 

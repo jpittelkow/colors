@@ -6,7 +6,7 @@ The server is one container, `kidtube`. These steps use an Unraid host as the ex
 |---|---|
 | Parents' page | `http://<host>:8460/admin/` |
 | Unraid template | `/boot/config/plugins/dockerMan/templates-user/my-kidtube.xml` (start from `unraid/my-kidtube.xml`) |
-| App data (database, cookies file, your own characters) | `/mnt/user/appdata/kidtube` → `/data` |
+| App data (database, cookies file (added on Settings › YouTube sign-in), your own characters) | `/mnt/user/appdata/kidtube` → `/data` |
 | Videos | `/mnt/user/Media/Kids` → `/library` |
 | Runs as | `--user 99:100` (nobody:users on Unraid) |
 | Network | `host`, so the server can download over more than one route (see below) |

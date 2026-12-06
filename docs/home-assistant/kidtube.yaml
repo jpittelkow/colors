@@ -42,6 +42,11 @@ rest:
         unique_id: kidtube_downloads_stalled
         device_class: problem
         value_template: "{{ value_json.downloads_stalled }}"
+      # On when YouTube stopped accepting the cookies file (Settings › YouTube sign-in). Off with no file, or one in use.
+      - name: kidtube youtube sign-in not accepted
+        unique_id: kidtube_youtube_cookies_not_accepted
+        device_class: problem
+        value_template: "{{ value_json.youtube_cookies == 'not_accepted' }}"
 
 rest_command:
   kidtube_everything_off:

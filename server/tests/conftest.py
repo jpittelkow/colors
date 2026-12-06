@@ -21,6 +21,14 @@ class FakeDownloader:
         self.segs = []
         self.description = ""
         self.channel_of: dict[str, tuple[str, str]] = {}  # video id -> (channel id, title); default chan1 "Trains"
+        self.cookies_ok = True  # what YouTube says about a cookies file
+        self.cookies_checked: list[bytes] = []
+
+    def check_cookies(self, path: Path) -> bool:
+        self.cookies_checked.append(path.read_bytes())
+        if self.cookies_ok == "error":
+            raise RuntimeError("timed out")
+        return bool(self.cookies_ok)
 
     def segments(self, video_id: str, categories: list[str]):
         return list(self.segs)

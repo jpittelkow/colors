@@ -84,7 +84,9 @@ def status(db: Database) -> dict:
 
 @router.get("/status", dependencies=[Depends(require_key)])
 def get_status(request: Request) -> dict:
-    return status(_db(request))
+    out = status(_db(request))
+    out["youtube_cookies"] = request.app.state.cookies.state()  # off | in_use | not_accepted
+    return out
 
 
 class ActionIn(BaseModel):

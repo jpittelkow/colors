@@ -1367,8 +1367,9 @@ function themeButton() {
 }
 
 async function viewSettingsMenu() {
-  const [auto, devices, plex, ai, st] = await Promise.all([api("/automation").catch(() => ({})), api("/devices").catch(() => []),
-    api("/plex").catch(() => ({ connected: false })), api("/ai").catch(() => ({})), api("/settings").catch(() => ({}))]);
+  const [auto, devices, plex, ai, st, ck] = await Promise.all([api("/automation").catch(() => ({})), api("/devices").catch(() => []),
+    api("/plex").catch(() => ({ connected: false })), api("/ai").catch(() => ({})), api("/settings").catch(() => ({})),
+    api("/youtube-cookies").catch(() => ({ state: "off" }))]);
   const nWords = (st.blocked_words || []).length, nSkips = (st.skip_categories || []).length;
   const theme = { system: "Same as this device", light: "Light", dark: "Dark" }[getTheme()];
   const group = (title, ...rows) => h("section", { class: "settings-group" }, h("h2", { class: "kt-label" }, title), h("div", { class: "kt-list" }, rows));
@@ -1403,7 +1404,8 @@ async function viewSettingsMenu() {
       group("Connections",
         sub("Plex", null, val(plex.connected ? `Connected to ${plex.name}` : "Not connected"), "plex-connect"),
         sub("AI", "Ideas for you, a “Picked for you” row for the boys", val(ai.enabled ? "On" : "Off"), "ai"),
-        sub("Home Assistant", "Buttons and sensors for the house", val("›"), "home-assistant")),
+        sub("Home Assistant", "Buttons and sensors for the house", val("›"), "home-assistant"),
+        sub("YouTube sign-in", "A cookies file from a spare account, for when YouTube asks to sign in", cookieValue(ck.state), "youtube-cookies")),
       group("This page",
         sub("Appearance", null, val(theme), "appearance"),
         sub("Change password", null, val("›"), "password"))),
@@ -2128,6 +2130,100 @@ async function viewProfile(id) {
     } }, "Delete profile"));
 }
 
+// ---- YouTube sign-in: a spare account's cookies file (ADR 0004) ----------------------------------------------------
+// The file is never shown: the page only sees counts and dates. A new file is checked with YouTube before it is used.
+
+const COOKIE_STATE = { off: "Off", in_use: "In use", not_accepted: "Not accepted" };
+const cookieValue = (state) => state === "not_accepted"
+  ? h("span", { class: "kt-tag kt-tag--warn" }, COOKIE_STATE[state])
+  : h("span", { class: "kt-list__value" }, COOKIE_STATE[state] || "Off");
+
+async function viewYoutubeCookies(problem = "") {
+  const c = await api("/youtube-cookies");
+  const on = c.state !== "off";
+  const day = (t) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+
+  const file = h("input", { id: "ckfile", class: "kt-input", type: "file", accept: ".txt,text/plain", "aria-describedby": "ckfile-hint", style: "padding-top:10px" });
+  const hint = h("span", { id: "ckfile-hint", class: "kt-muted" }, "It stays on this server and is never shown here. colors checks it with YouTube before using it.");
+  const msg = h("div", { "aria-live": "polite" });
+  const say = (kind, strong, text) => fill(msg, h("div", { class: `kt-banner kt-banner--${kind}`, role: kind === "bad" ? "alert" : null },
+    h("span", {}, strong ? h("strong", {}, strong + " ") : null, text)));
+  if (problem) say("bad", null, problem);
+
+  const send = h("button", { class: "kt-btn kt-btn--primary kt-btn--wide", type: "submit" }, on ? "Check and use this file" : "Check and use it");
+  const form = h("form", { class: "kt-stack", style: "gap:12px", hidden: on ? true : null },
+    h("div", { class: "kt-field" }, h("label", { for: "ckfile" }, "cookies.txt"), file, hint), send);
+  file.addEventListener("change", () => { file.removeAttribute("aria-invalid"); file.style.borderColor = ""; });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = file.files[0];
+    if (!f) { file.setAttribute("aria-invalid", "true"); file.style.borderColor = "var(--bad)"; return say("bad", null, "Pick a cookies.txt file first."); }
+    busy(send); send.disabled = true;
+    const label = send.textContent;
+    send.textContent = "Checking…";
+    try {
+      const res = await fetch("../api/admin/youtube-cookies", { method: "PUT", headers: { "Content-Type": "text/plain" }, body: f });
+      if (res.status === 401) return signIn();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The upload failed. Nothing was changed.");
+      toast("YouTube accepted it");
+      viewYoutubeCookies();
+    } catch (err) {
+      file.setAttribute("aria-invalid", "true"); file.style.borderColor = "var(--bad)";
+      say("bad", null, err.message);
+      busy(send, false); send.disabled = false; send.textContent = label;
+    }
+  });
+
+  const intro = h("p", { class: "kt-muted", style: "margin:0" }, "Downloads work without this. Add a cookies file only if YouTube keeps stopping downloads and asks to sign in.");
+  const warn = h("div", { class: "kt-banner kt-banner--warn" }, h("span", {}, h("strong", {}, "Use a spare Google account only. "),
+    "Never yours or a family account: YouTube can flag an account used this way."));
+  const how = h("details", { class: "panel", open: on ? null : true },
+    h("summary", { style: "font-weight:700; cursor:pointer" }, "How to make one"),
+    h("ol", { style: "margin:8px 0 0; padding-left:20px; display:grid; gap:6px" },
+      h("li", {}, "Open a private window and sign in to youtube.com with the spare account."),
+      h("li", {}, "Export the cookies for youtube.com as cookies.txt with any cookies.txt export add-on."),
+      h("li", {}, "Close the private window without signing out, so the cookies stay good.")));
+
+  if (!on) {
+    screen("YouTube sign-in", { back: "settings" }, msg, intro,
+      h("div", { class: "kt-list" }, row("Cookies file", h("span", { class: "kt-list__value" }, "Not added"))),
+      warn, how, form);
+    return;
+  }
+
+  const ok = c.state === "in_use";
+  if (!problem) {
+    if (ok) say("ok", null, "YouTube accepted it. Downloads use the spare account from now on.");
+    else say("bad", "YouTube stopped accepting this file.", `${c.check_error ? "Reason: " + c.check_error + " " : ""}Downloads go on without it. Add a fresh file, or check again later.`);
+  }
+  const check = h("button", { class: "kt-btn", type: "button" }, "Check now");
+  check.addEventListener("click", async () => {
+    busy(check); check.disabled = true; check.textContent = "Checking…";
+    const st = await run(() => api("/youtube-cookies/check", { method: "POST" }));
+    if (st) toast(st.state === "in_use" ? "YouTube accepted it" : "YouTube didn't accept it");
+    viewYoutubeCookies();
+  });
+  const replace = h("button", { class: "kt-btn", type: "button", onclick: () => { form.hidden = false; replace.hidden = true; file.focus(); } }, "Replace file");
+  const remove = h("button", { class: "kt-btn kt-btn--danger", type: "button", onclick: () => {
+    if (!remove.dataset.sure) { remove.dataset.sure = "1"; remove.textContent = "Tap again to delete the file"; return; }
+    run(async () => { await api("/youtube-cookies", { method: "DELETE" }); toast("Cookies file deleted"); viewYoutubeCookies(); });
+  } }, "Remove");
+  if (!ok) { form.hidden = false; replace.hidden = true; }
+
+  screen("YouTube sign-in", { back: "settings" }, msg, intro,
+    h("div", { class: "kt-list" },
+      row("Cookies file", h("span", { class: `kt-tag kt-tag--${ok ? "ok" : "warn"}` }, COOKIE_STATE[c.state])),
+      c.added ? row("Added", h("span", { class: "kt-list__value" }, day(c.added))) : null,
+      c.youtube_cookies != null ? row("Cookies for YouTube", h("span", { class: "kt-list__value" }, String(c.youtube_cookies))) : null,
+      c.first_expiry ? row("First one runs out", h("span", { class: "kt-list__value" }, day(c.first_expiry))) : null,
+      row("Last check", h("span", { class: "kt-list__value" }, c.checked ? `${ago(c.checked)}, ${c.check_ok ? "accepted" : "not accepted"}` : "Not yet"),
+        "colors asks YouTube once a day")),
+    h("div", { class: "kt-row" }, check, replace, remove),
+    h("p", { class: "kt-muted", style: "margin:0" }, "Remove deletes the file from the server. Downloads go back to working without an account."),
+    form, warn, how);
+}
+
 // ---- AI through OpenRouter (ADR 0034) ------------------------------------------------------------------------------
 
 async function viewAI() {
@@ -2608,7 +2704,7 @@ async function route() {
     profiles: viewProfiles, profile: () => viewProfile(a), tvs: () => viewTvs(a || ""),
     settings: viewSettingsMenu, downloads: () => viewDownloads(), jobs: viewJobs, storage: () => { history.replaceState(null, "", "#downloads"); return viewDownloads(true); },  // the old Library size page
     safety: viewSafety,
-    ai: viewAI, "home-assistant": viewHomeAssistant, appearance: viewAppearance, password: viewPassword,
+    ai: viewAI, "home-assistant": viewHomeAssistant, "youtube-cookies": () => viewYoutubeCookies(), appearance: viewAppearance, password: viewPassword,
   };
   if (!views[name]) viewName = "library";  // an unknown address shows the Library
   app.toggleAttribute("data-wide", WIDE.has(name));

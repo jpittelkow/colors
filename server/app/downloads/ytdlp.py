@@ -198,6 +198,25 @@ class YtDlp:
         opts.update(extra)
         return opts
 
+    def check_cookies(self, path: Path) -> bool:
+        """Does YouTube treat this cookies file as signed in? Reads one item of the subscriptions feed, which YouTube
+        only shows to a signed-in account (a spare account with no subscriptions just returns an empty feed).
+        Raises on network trouble; returns False when YouTube asks to sign in."""
+        import yt_dlp
+        from yt_dlp.utils import DownloadError
+
+        opts = self._opts(extract_flat=True, playlistend=1, cookiefile=str(path), socket_timeout=10,
+                          retries=1, extractor_retries=1)
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            try:
+                ydl.extract_info("https://www.youtube.com/feed/subscriptions", download=False)
+            except DownloadError as exc:
+                msg = str(exc).lower()
+                if "login" in msg or "sign in" in msg or "cookies" in msg:
+                    return False
+                raise
+        return True
+
     def search(self, query: str, count: int = 15) -> list[VideoInfo]:
         import yt_dlp
 

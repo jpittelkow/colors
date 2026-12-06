@@ -50,7 +50,7 @@ Then open `http://<host>:8460/admin/`. Unraid template and update script: [docs/
 
 | Variable | Meaning |
 |---|---|
-| `KIDTUBE_DATA_DIR` | Database, cookies file, your own characters (`/data` in the image) |
+| `KIDTUBE_DATA_DIR` | Database, cookies file (added on Settings › YouTube sign-in), your own characters (`/data` in the image) |
 | `KIDTUBE_LIBRARY_DIR` | Downloaded videos (`/library` in the image) |
 | `KIDTUBE_ADMIN_PASSWORD` | Sets the parents' password on first start only (locked out: `docker exec -it kidtube python -m app.reset_password`, see `docs/runbooks/deploy.md`) |
 | `KIDTUBE_PLEX_URL`, `KIDTUBE_PLEX_TOKEN` | Optional; the page's Plex screen can set them instead |

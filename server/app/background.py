@@ -100,6 +100,15 @@ def _ai_ready(db) -> bool:
 AI_OFF = "Turn on AI in Settings › AI. It also pauses when the monthly cap is reached."
 
 
+def _cookies(run: Run) -> str:
+    if run.state.cookies.state() == "off":
+        return "No cookies file, nothing to check."
+    st = run.state.cookies.check()
+    if st["state"] == "in_use":
+        return "YouTube accepted the cookies file."
+    return "YouTube didn't accept the cookies file; downloads go on without it."
+
+
 def all_jobs() -> list[Job]:
     return [
         Job("channels", "Check channels", "Looks for new videos on subscribed channels that are due.",
@@ -116,6 +125,9 @@ def all_jobs() -> list[Job]:
         Job("loudness", "Volume levels",
             "Measures how loud each new video is, so the TVs can even out the volume. The files are not changed.",
             _loudness, every_s=10 * 60, stoppable=True),
+        Job("youtube-cookies", "YouTube sign-in check",
+            "Asks YouTube whether the cookies file from Settings › YouTube sign-in still works. If not, downloads go on without it.",
+            _cookies, every_s=24 * HOUR),
         Job("ytdlp", "yt-dlp version", "Installs a newer yt-dlp when there is one, without a rebuild or a restart.",
             _ytdlp, every_s=24 * HOUR),
         Job("ai-suggest", "AI suggestions", "Asks the AI for channels to consider; they land in Add › Ideas.",

@@ -12,13 +12,13 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import background, logs
-from .api import admin, ai, automation, downloads, extras, manage, tv
+from .api import admin, ai, automation, download_pool, downloads, extras, manage, tv
 from .channel_pics import ChannelPics
 from .config import Config
 from .db import Database, migrate
 from .downloads.cookies import Cookies
 from .downloads.jobs import Worker
-from .downloads import pacing, ytdlp_update
+from .downloads import pacing, pool, ytdlp_update
 from .downloads.ytdlp import YtDlp
 from .jobs_registry import Registry
 from .security import Signer, hash_password
@@ -67,6 +67,8 @@ def create_app(cfg: Config | None = None, downloader=None) -> FastAPI:
     if downloader is None:
         downloader = YtDlp(cfg.library_dir, cfg.data_dir / "cookies.txt", cfg.ffmpeg_dir, cfg.pot_url,
                            cfg.routes)
+        pool.seed_from_env(db, dict(os.environ))  # first start only; Settings › Download pool after that
+        downloader.set_pool(pool.load(db))
         downloader.use_address(db.get_setting(pacing.ADDRESS))  # go on with the route used last
     app.state.downloader = downloader
     app.state.cookies = Cookies(cfg.data_dir, db, downloader)  # the YouTube sign-in file (ADR 0004)
@@ -80,6 +82,7 @@ def create_app(cfg: Config | None = None, downloader=None) -> FastAPI:
     app.include_router(extras.router)
     app.include_router(downloads.router)
     app.include_router(ai.router)
+    app.include_router(download_pool.router)
     app.include_router(tv.router)
 
     @app.get("/healthz")

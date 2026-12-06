@@ -56,6 +56,7 @@ Then open `http://<host>:8460/admin/`. Unraid template and update script: [docs/
 | `KIDTUBE_PLEX_URL`, `KIDTUBE_PLEX_TOKEN` | Optional; the page's Plex screen can set them instead |
 | `KIDTUBE_FFMPEG_DIR` | Folder holding ffmpeg, only when it is not on the PATH |
 | `KIDTUBE_POT_URL` | A [bgutil PO token helper](https://github.com/Brainicism/bgutil-ytdlp-pot-provider), e.g. `http://<host>:4416`. Recommended: without it YouTube soon asks a busy server to "confirm you're not a bot" |
+| `KIDTUBE_POOL_PROXY`, `_API`, `_APP`, `_KEY` | Optional, first start only: a shared pool of VPN exits as one more download route. Set and changed on Settings › Download pool ([ADR 0004](docs/adr/0004-download-with-ytdlp-queue-and-schedule.md), revision 2026-12-07) |
 | `KIDTUBE_ROUTES` | Optional: more local addresses to download from, e.g. `miami=172.31.204.1` for a VPN tunnel on the host. Downloads take turns over them ([deploy runbook](docs/runbooks/deploy.md)) |
 | `TZ` | Time zone for the day rollover and closed hours |
 

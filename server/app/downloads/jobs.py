@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ..curation import blocklist
 from ..db import Database
-from . import pacing, progress, stall
+from . import pacing, pool, progress, stall
 from .ytdlp import VideoInfo
 
 log = logging.getLogger("kidtube.jobs")
@@ -320,6 +320,13 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
                 (time.time(), job_id))
             c.execute("UPDATE items SET status = 'failed' WHERE id = ?", (job["item_id"],))
     except Exception as exc:  # a failed download must never stop the queue
+        if isinstance(exc, pool.RouteTrouble):  # the download pool had nothing free or was down: not this video's fault
+            db.set_setting(pacing.ADDRESS, getattr(downloader, "address", None) or "")
+            log.warning("%s; going on over %s", exc, getattr(downloader, "address", None) or "the system's route")
+            with db.conn() as c:
+                c.execute("UPDATE jobs SET state = 'queued', progress = 0, attempts = max(attempts - 1, 0), "
+                          "error = ?, retry_at = NULL WHERE id = ?", (str(exc)[:2000], job_id))
+            return True
         if pacing.is_block(exc):  # YouTube wants a break: not this video's fault, so no try is used up
             switch = getattr(downloader, "switch_address", None)
             moved = switch() if switch else None

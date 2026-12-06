@@ -114,3 +114,31 @@ refused that address too.
   Docker's bridge network, does not have it ("bind EADDRNOTAVAIL" in its log). Downloads go on without tokens. The
   helper would need the host's network too.
 - Not tried: a signed-in cookies file. It is what YouTube's message asks for, and it puts the account at risk.
+
+## Revision 2026-12-07: a pool of VPN exits as one more route
+
+Each tunnel route is one address. When YouTube refuses it, it rests for 6 hours, and a handful of routes runs out.
+The owner now runs a shared pool of VPN exits: an HTTP proxy in front of many tunnels, which chooses an exit for each
+job and rests one address for one site when told it was refused. colors uses it as **one more route**, beside the
+others. Its own rotation and rests stay in charge.
+
+- **Set up on the parents' page**, Settings › Download pool: the proxy address, the pool's page address, the app's
+  name and its key. The key is checked with the pool before it is saved, and the page shows only its last four
+  characters. The pool can be switched off or forgotten there. `KIDTUBE_POOL_PROXY`, `KIDTUBE_POOL_API`,
+  `KIDTUBE_POOL_APP` and `KIDTUBE_POOL_KEY` can fill it in on a first start; after that, only the page changes it.
+- **The pool takes its turn after the other routes.** Its route is named `pool`.
+- **One YouTube call over the pool is one job.** The proxy username is `<app>.job-<id>.for-youtube`, so every request
+  of a download leaves by one exit and one address. YouTube's video addresses are tied to the address that asked
+  for them, so a new exit per request would break downloads. The PO token plugin hands the helper the same proxy
+  address, so the helper's requests use the same exit. That fixes the "not done" above, for this route only.
+- **After a download colors reports** "fine", or "refused" with YouTube's words. A refusal makes the pool rest that one
+  address for YouTube. colors does **not** rest the pool route as it rests a tunnel: its other exits go on, and its
+  turn comes round again. A search, a look at a channel or a cookies check ends its job with no report.
+- **When the pool has nothing free for YouTube**, it is skipped until the time it gives. colors asks it at most every
+  30 seconds. When the pool's proxy refuses or cannot be reached, the download goes back in the queue without using
+  up a try and the next route takes it. After a wrong key (407) the pool is left alone for 15 minutes; after
+  anything else, one minute.
+- The key never appears in an error the page shows: an error text that quotes the proxy address has the key taken
+  out.
+- Later, once this has held up: the pool as the only route, and the tunnel routes removed. That is a decision of its
+  own.

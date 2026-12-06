@@ -30,6 +30,7 @@ that is refused for 6 hours (ADR 0004). A route is a local address to send from:
 | `ipv4` | any IPv4 address | the host's own line |
 | `ipv6` | any IPv6 address | wherever the host's IPv6 goes. Check this: on our host it is a VPN tunnel, not the house |
 | named in `KIDTUBE_ROUTES` | that address | wherever the host routes traffic from it |
+| `pool` | (a proxy, not an address) | a shared pool of VPN exits, set on Settings › Download pool. Takes its turn last; one job per download, so a download keeps one exit |
 
 For this the container runs on the host's network (`Network: host` in the template; the port mapping is then
 ignored and the server listens on 8460 directly). On the bridge network it has one route, and works as before.

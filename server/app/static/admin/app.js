@@ -1370,6 +1370,7 @@ async function viewSettingsMenu() {
   const [auto, devices, plex, ai, st, ck] = await Promise.all([api("/automation").catch(() => ({})), api("/devices").catch(() => []),
     api("/plex").catch(() => ({ connected: false })), api("/ai").catch(() => ({})), api("/settings").catch(() => ({})),
     api("/youtube-cookies").catch(() => ({ state: "off" }))]);
+  const dpool = await api("/download-pool").catch(() => ({ configured: false }));
   const nWords = (st.blocked_words || []).length, nSkips = (st.skip_categories || []).length;
   const theme = { system: "Same as this device", light: "Light", dark: "Dark" }[getTheme()];
   const group = (title, ...rows) => h("section", { class: "settings-group" }, h("h2", { class: "kt-label" }, title), h("div", { class: "kt-list" }, rows));
@@ -1405,7 +1406,8 @@ async function viewSettingsMenu() {
         sub("Plex", null, val(plex.connected ? `Connected to ${plex.name}` : "Not connected"), "plex-connect"),
         sub("AI", "Ideas for you, a “Picked for you” row for the boys", val(ai.enabled ? "On" : "Off"), "ai"),
         sub("Home Assistant", "Buttons and sensors for the house", val("›"), "home-assistant"),
-        sub("YouTube sign-in", "A cookies file from a spare account, for when YouTube asks to sign in", cookieValue(ck.state), "youtube-cookies")),
+        sub("YouTube sign-in", "A cookies file from a spare account, for when YouTube asks to sign in", cookieValue(ck.state), "youtube-cookies"),
+        sub("Download pool", "A pool of VPN exits that takes turns with the other download routes", poolValue(dpool), "download-pool")),
       group("This page",
         sub("Appearance", null, val(theme), "appearance"),
         sub("Change password", null, val("›"), "password"))),
@@ -2224,6 +2226,98 @@ async function viewYoutubeCookies(problem = "") {
     form, warn, how);
 }
 
+// ---- Download pool: a shared pool of VPN exits as one more download route (ADR 0004, revision 2026-12-07) --------
+// The app's key is checked with the pool before it is saved, and only its last four characters ever come back.
+
+const poolValue = (p) => h("span", { class: "kt-list__value" }, !p.configured ? "Not set up" : !p.on ? "Off" : p.in_use ? "In use now" : "On");
+
+async function viewDownloadPool(problem = "") {
+  const p = await api("/download-pool");
+  const msg = h("div", { "aria-live": "polite" });
+  const say = (kind, strong, text) => fill(msg, h("div", { class: `kt-banner kt-banner--${kind}`, role: kind === "bad" ? "alert" : null },
+    h("span", {}, strong ? h("strong", {}, strong + " ") : null, text)));
+  if (problem) say("bad", null, problem);
+
+  const field = (id, label, input, hint) => h("div", { class: "kt-field" }, h("label", { for: id }, label), input,
+    hint ? h("span", { id: id + "-hint", class: "kt-muted" }, hint) : null);
+  const proxy = h("input", { id: "plproxy", class: "kt-input", autocomplete: "off", spellcheck: "false", value: p.proxy, placeholder: "192.168.1.10:3128", "aria-describedby": "plproxy-hint" });
+  const page = h("input", { id: "plapi", class: "kt-input", autocomplete: "off", spellcheck: "false", value: p.api, placeholder: "http://192.168.1.10:8480", "aria-describedby": "plapi-hint" });
+  const app = h("input", { id: "plapp", class: "kt-input", autocomplete: "off", spellcheck: "false", value: p.app || "colors", "aria-describedby": "plapp-hint" });
+  const key = h("input", { id: "plkey", class: "kt-input", type: "password", autocomplete: "off", spellcheck: "false", "aria-describedby": "plkey-hint",
+    placeholder: p.configured ? `Saved, ends in ${p.key_last4}. Paste a new one to replace it` : "The key the pool showed when the app was made" });
+  const send = h("button", { class: "kt-btn kt-btn--primary kt-btn--wide", type: "submit" }, p.configured ? "Check and save changes" : "Check and use the pool");
+  const form = h("form", { class: "kt-stack", style: "gap:12px", hidden: p.configured ? true : null },
+    field("plproxy", "Proxy address", proxy, "Where downloads go: the pool's proxy, host and port."),
+    field("plapi", "Pool's page address", page, "Where colors tells the pool how each download went."),
+    field("plapp", "App name", app, "The name the app was made with in the pool."),
+    field("plkey", "App key", key, "Stays on this server; this page only ever shows its last four characters."),
+    send);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!p.configured && !key.value.trim()) { key.setAttribute("aria-invalid", "true"); return say("bad", null, "Paste the app's key first."); }
+    busy(send); send.disabled = true;
+    const label = send.textContent;
+    send.textContent = "Checking…";
+    try {
+      await api("/download-pool", { method: "PUT", body: { proxy: proxy.value, api: page.value, app: app.value, key: key.value.trim() } });
+      toast("The pool answered. Downloads take turns with it from now on.");
+      viewDownloadPool();
+    } catch (err) {
+      say("bad", null, err.message);
+      busy(send, false); send.disabled = false; send.textContent = label;
+    }
+  });
+
+  const intro = h("p", { class: "kt-muted", style: "margin:0" },
+    "Downloads work without this. A pool of VPN exits gives colors many more addresses to download from: it takes its turn with the other routes, and when YouTube refuses one of its addresses, the pool rests that one and goes on with the others.");
+
+  if (!p.configured) {
+    screen("Download pool", { back: "settings" }, msg, intro,
+      h("div", { class: "kt-list" }, row("Pool", h("span", { class: "kt-list__value" }, "Not set up"))), form);
+    return;
+  }
+
+  const live = h("div", { class: "kt-list" }, row("YouTube", h("span", { class: "kt-list__value" }, "Asking the pool…")));
+  const ask = async () => {
+    try {
+      const st = await api("/download-pool/check", { method: "POST" });
+      const free = st.youtube_free;
+      fill(live,
+        row("Exits in service", h("span", { class: "kt-list__value" }, String(st.exits_in_service))),
+        row("Free for YouTube now", free === 0
+          ? h("span", { class: "kt-tag kt-tag--warn" }, st.youtube_next_free ? `None until ${new Date(st.youtube_next_free).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "None")
+          : h("span", { class: "kt-list__value" }, free == null ? "No YouTube site in the pool" : String(free))));
+      if (free == null) say("warn", null, "The pool has no site called youtube, so it can't rest an address for YouTube alone. Add one on the pool's Sites page.");
+    } catch (err) {
+      fill(live, row("YouTube", h("span", { class: "kt-tag kt-tag--warn" }, "Not answering")));
+      if (!problem) say("bad", "The pool didn't answer.", `${err.message} Downloads go on over the other routes.`);
+    }
+  };
+  if (p.on) ask(); else fill(live);
+
+  const check = h("button", { class: "kt-btn", type: "button", onclick: () => { toast("Asking the pool"); ask(); } }, "Check now");
+  const change = h("button", { class: "kt-btn", type: "button", onclick: () => { form.hidden = false; change.hidden = true; key.focus(); } }, "Change");
+  const remove = h("button", { class: "kt-btn kt-btn--danger", type: "button", onclick: () => {
+    if (!remove.dataset.sure) { remove.dataset.sure = "1"; remove.textContent = "Tap again to forget the pool"; return; }
+    run(async () => { await api("/download-pool", { method: "DELETE" }); toast("Pool forgotten. Downloads use the other routes."); viewDownloadPool(); });
+  } }, "Remove");
+
+  screen("Download pool", { back: "settings" }, msg, intro,
+    h("div", { class: "kt-list" },
+      row("Use the pool", switchBtn(p.on, "Use the pool", (v) => run(async () => {
+        await api("/download-pool/on", { method: "POST", body: { on: v } });
+        toast(v ? "Downloads take turns with the pool again" : "The pool is off. Downloads use the other routes.");
+        viewDownloadPool();
+      })), p.in_use ? "The next download goes over it" : "It takes its turn with the other routes"),
+      row("Proxy address", h("span", { class: "kt-list__value" }, p.proxy)),
+      row("App", h("span", { class: "kt-list__value" }, p.app)),
+      row("App key", h("span", { class: "kt-list__value" }, `ends in ${p.key_last4}`))),
+    live,
+    h("div", { class: "kt-row" }, check, change, remove),
+    h("p", { class: "kt-muted", style: "margin:0" }, "Remove forgets the address and the key. Downloads go back to the other routes."),
+    form);
+}
+
 // ---- AI through OpenRouter (ADR 0034) ------------------------------------------------------------------------------
 
 async function viewAI() {
@@ -2704,7 +2798,7 @@ async function route() {
     profiles: viewProfiles, profile: () => viewProfile(a), tvs: () => viewTvs(a || ""),
     settings: viewSettingsMenu, downloads: () => viewDownloads(), jobs: viewJobs, storage: () => { history.replaceState(null, "", "#downloads"); return viewDownloads(true); },  // the old Library size page
     safety: viewSafety,
-    ai: viewAI, "home-assistant": viewHomeAssistant, "youtube-cookies": () => viewYoutubeCookies(), appearance: viewAppearance, password: viewPassword,
+    ai: viewAI, "home-assistant": viewHomeAssistant, "youtube-cookies": () => viewYoutubeCookies(), "download-pool": () => viewDownloadPool(),appearance: viewAppearance, password: viewPassword,
   };
   if (!views[name]) viewName = "library";  // an unknown address shows the Library
   app.toggleAttribute("data-wide", WIDE.has(name));

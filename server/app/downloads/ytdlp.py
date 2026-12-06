@@ -342,4 +342,6 @@ class YtDlp:
 
         with urllib.request.urlopen("https://pypi.org/pypi/yt-dlp/json", timeout=15) as r:
             newest = json.loads(r.read().decode("utf-8"))["info"]["version"]
-        return {"have": have, "newest": newest}
+        from .ytdlp_update import normal
+
+        return {"have": normal(have), "newest": normal(newest)}

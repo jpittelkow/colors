@@ -67,3 +67,14 @@ def test_nothing_to_do_when_already_newest(path, monkeypatch):
 def test_the_ejs_pin_is_read_from_pypi():
     m = up.EJS_RE.match('yt-dlp-ejs==0.3.2; extra == "default"')
     assert m and m.group(1) == "0.3.2"
+
+
+def test_a_zero_padded_day_is_the_same_version_pypi_names(path, monkeypatch):
+    """2026-12-06: yt-dlp's own version.py says 2026.12.06, PyPI says 2026.12.6. pip worked; the check refused it."""
+    data = path / "data"
+    monkeypatch.setattr(up, "loaded_version", lambda: "2026.12.06" if (data / "pylib").exists() else "2026.11.23")
+    monkeypatch.setattr(up, "newest", lambda: ("2026.12.6", None))
+    monkeypatch.setattr(up, "_pip", lambda target, pkgs: fake_ytdlp(target, "2026.12.06"))
+    monkeypatch.setattr(up, "_reload", lambda: None)
+    assert up.update(data) == {"updated": True, "from": "2026.11.23", "version": "2026.12.6"}
+    assert up.update(data)["updated"] is False

@@ -33,6 +33,12 @@ def _key(version: str) -> tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r"\d+", version or ""))
 
 
+def normal(version: str | None) -> str | None:
+    """yt-dlp calls itself 2026.12.06 but PyPI says 2026.12.6 (2026-12-06: the update failed on that). Compare and
+    store the PyPI form."""
+    return ".".join(str(n) for n in _key(version)) if version else version
+
+
 def _version_in(folder: Path) -> str | None:
     f = folder / "yt_dlp" / "version.py"
     if not f.is_file():
@@ -111,11 +117,11 @@ def update(data_dir: Path) -> dict:
     have = loaded_version()
     new, ejs = newest()
     if _key(new) <= _key(have):
-        return {"updated": False, "from": have, "version": have}
+        return {"updated": False, "from": normal(have), "version": normal(have)}
     fresh, old = _dir.with_name("pylib.new"), _dir.with_name("pylib.old")
     shutil.rmtree(fresh, ignore_errors=True)
     _pip(fresh, [f"yt-dlp=={new}"] + ([f"yt-dlp-ejs=={ejs}"] if ejs else []))
-    if _version_in(fresh) != new:
+    if normal(_version_in(fresh)) != normal(new):
         raise RuntimeError(f"pip finished but yt-dlp {new} is not in {fresh}")
     shutil.rmtree(old, ignore_errors=True)
     if _dir.exists():
@@ -123,4 +129,4 @@ def update(data_dir: Path) -> dict:
     fresh.rename(_dir)
     shutil.rmtree(old, ignore_errors=True)
     _reload()
-    return {"updated": True, "from": have, "version": loaded_version()}
+    return {"updated": True, "from": normal(have), "version": normal(loaded_version())}

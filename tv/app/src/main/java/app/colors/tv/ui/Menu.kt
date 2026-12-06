@@ -207,7 +207,7 @@ fun ChannelsScreen(nav: Nav, profile: Profile) {
                         Column(Modifier.width(s(290)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s(14))) {
                             Box(
                                 Modifier.size(s(232)).border(s(8), if (focused) C.Plate else Color.Transparent, CircleShape)
-                                    .padding(s(14)).clip(CircleShape).background(Color(0xFF2A2A2A)),
+                                    .padding(s(14)).clip(CircleShape).background(C.Thumb),
                             ) { AsyncImage(c.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                             BasicText(
                                 c.title, style = text(28, FontWeight.Bold, color = if (focused) Color.White else C.Plate).copy(textAlign = TextAlign.Center),

@@ -64,8 +64,8 @@ fun Scenery(dim: Boolean = false, modifier: Modifier = Modifier.fillMaxSize()) {
         val k = size.width / 1920f
         val sky = if (dim) C.DimSky else C.Sky
         val ground = if (dim) C.DimGround else C.Ground
-        val hills = if (dim) Color(0xFF3A0A52) else C.Hills
-        val cloud = if (dim) Color(0xFF1C1C20) else C.Cloud
+        val hills = if (dim) C.DimHills else C.Hills
+        val cloud = if (dim) C.DimCloud else C.Cloud
         drawRect(sky)
         fun cloud(x: Float, y: Float, s: Float) {
             for ((dx, dy, rx, ry) in listOf(
@@ -85,7 +85,7 @@ fun Scenery(dim: Boolean = false, modifier: Modifier = Modifier.fillMaxSize()) {
             cubicTo(1740 * k, 640 * k, 1820 * k, 628 * k, 1920 * k, 632 * k); lineTo(1920 * k, 720 * k); close()
         }
         drawPath(left, hills); drawPath(right, hills)
-        val dot = Color(0xFFC6E014).copy(alpha = if (dim) .35f else .9f)
+        val dot = C.Firefly.copy(alpha = if (dim) .35f else .9f)
         for ((x, y) in listOf(178f to 613f, 522f to 634f, 664f to 650f, 1846f to 607f, 1560f to 640f)) drawCircle(dot, 3 * k, Offset(x * k, y * k))
         drawRect(ground, Offset(0f, 718 * k), Size(size.width, size.height - 718 * k))
     }
@@ -169,7 +169,7 @@ fun VideoCard(card: Card, onClick: () -> Unit, modifier: Modifier = Modifier, on
                 .background(if (focused) C.Plate else Color.Transparent).padding(s(12)),
         ) {
             Column {
-                Box(Modifier.width(s(528)).height(s(297)).clip(RoundedCornerShape(s(16))).background(Color(0xFF2A2A2A))) {
+                Box(Modifier.width(s(528)).height(s(297)).clip(RoundedCornerShape(s(16))).background(C.Thumb)) {
                     AsyncImage(card.thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     val seen = when {
                         card.watched -> 1f
@@ -210,7 +210,7 @@ fun Avatar(p: Profile, px: Int, modifier: Modifier = Modifier) {
     val s = LocalScale.current
     Box(modifier.size(s(px)).clip(CircleShape).background(C.avatar(p.avatarColor)), contentAlignment = Alignment.Center) {
         if (p.avatarUrl != null) AsyncImage(p.avatarUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else BasicText(p.name.take(1).uppercase(), style = text(px * .45f, FontWeight.Bold, playful = true, color = Color(0xFF1D2430)))
+        else BasicText(p.name.take(1).uppercase(), style = text(px * .45f, FontWeight.Bold, playful = true, color = C.AvatarInk))
     }
 }
 
@@ -226,12 +226,12 @@ fun TimerPill(time: TimeState, modifier: Modifier = Modifier) {
     val frac = (left / (60 * 60)).toFloat().coerceIn(0.04f, 1f)
     val ring = if (mins <= 10) C.Orange else C.Sun
     Row(
-        modifier.height(s(64)).clip(RoundedCornerShape(s(32))).background(Color(0xEB1A1A36)).padding(start = s(10), end = s(22)),
+        modifier.height(s(64)).clip(RoundedCornerShape(s(32))).background(C.PillGlass).padding(start = s(10), end = s(22)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s(12)),
     ) {
         Canvas(Modifier.size(s(44))) {
             val w = 7f * size.width / 44f
-            drawArc(Color(0xFF3B3A66), 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
+            drawArc(C.RingTrack, 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
             drawArc(ring, -90f, 360f * frac, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
         }
         BasicText("$mins min", style = text(28, FontWeight.Bold))

@@ -106,13 +106,13 @@ fun BetweenScreen(nav: Nav, profile: Profile, played: Card, next: List<Card>, ch
         },
     ) {
         Scenery()
-        Box(Modifier.fillMaxSize().background(Color(0x8C050508)))
+        Box(Modifier.fillMaxSize().background(C.BetweenScrim))
         Wordmark(46, Modifier.offset(x = s(1678), y = s(66)))
         Pill("Back", { nav.back() }, Modifier.offset(x = s(96), y = s(63)), icon = Icons.Back)
 
         // What he just watched.
         Label("You watched", Modifier.offset(x = s(96), y = s(150)))
-        Box(Modifier.offset(x = s(96), y = s(240)).size(s(528), s(297)).alpha(.78f).clip(RoundedCornerShape(s(16))).background(Color(0xFF2A2A2A))) {
+        Box(Modifier.offset(x = s(96), y = s(240)).size(s(528), s(297)).alpha(.78f).clip(RoundedCornerShape(s(16))).background(C.Thumb)) {
             AsyncImage(played.thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(s(6)).background(C.Red))
         }
@@ -124,10 +124,10 @@ fun BetweenScreen(nav: Nav, profile: Profile, played: Card, next: List<Card>, ch
         Label("Up next", Modifier.offset(x = s(840), y = s(110)), on = true)
         Focusable({ pick(upNext) }, Modifier.offset(x = s(828), y = s(168)).size(s(1008), s(600)).focusRequester(upNextFocus)) { focused ->
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(s(32))).background(if (focused) C.Plate else Color.Transparent))
-            Box(Modifier.offset(x = s(12), y = s(12)).size(s(984), s(440)).clip(RoundedCornerShape(s(16))).background(Color(0xFF2A2A2A))) {
+            Box(Modifier.offset(x = s(12), y = s(12)).size(s(984), s(440)).clip(RoundedCornerShape(s(16))).background(C.Thumb)) {
                 AsyncImage(upNext.thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Row(
-                    Modifier.offset(x = s(24), y = s(24)).height(s(56)).clip(RoundedCornerShape(s(28))).background(Color(0xA8000000)).padding(horizontal = s(22)),
+                    Modifier.offset(x = s(24), y = s(24)).height(s(56)).clip(RoundedCornerShape(s(28))).background(C.ThumbLabel).padding(horizontal = s(22)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s(10)),
                 ) {
                     Box(Modifier.size(s(14)).clip(CircleShape).background(C.Sun))
@@ -142,7 +142,7 @@ fun BetweenScreen(nav: Nav, profile: Profile, played: Card, next: List<Card>, ch
                 BasicText(upNext.title, style = text(46, FontWeight.Bold, playful = true, color = if (focused) C.OnPlate else C.Plate),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BasicText("${upNext.containerTitle} · ${clock(upNext.durationS)}", Modifier.padding(top = s(6)),
-                    style = text(26, color = if (focused) Color(0xFF4A4950) else C.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = text(26, color = if (focused) C.MutedOnPlate else C.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -201,7 +201,7 @@ private fun SmallCard(card: Card, onClick: () -> Unit, onFocus: () -> Unit) {
     Focusable(onClick, Modifier.width(s(384)).height(s(258)), onFocus) { focused ->
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(s(24))).background(if (focused) C.Plate else Color.Transparent).padding(s(12))) {
             Column {
-                Box(Modifier.size(s(360), s(203)).clip(RoundedCornerShape(s(14))).background(Color(0xFF2A2A2A))) {
+                Box(Modifier.size(s(360), s(203)).clip(RoundedCornerShape(s(14))).background(C.Thumb)) {
                     AsyncImage(card.thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (card.watched) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(s(6)).background(C.Red))
                     BasicText(clock(card.durationS), Modifier.align(Alignment.BottomEnd).padding(end = s(10), bottom = s(12))

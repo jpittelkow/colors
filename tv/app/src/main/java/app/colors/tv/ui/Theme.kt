@@ -40,6 +40,23 @@ object C {
     val Orange = Color(0xFFFF7A45)
     val Faint = Color(0xFFC9C7E6)
 
+    // Shades used by single screens. Kept here so every colour of the TV is in this one file (ADR 0045).
+    val Thumb = Color(0xFF2A2A2A)          // a thumbnail before its picture loads
+    val ThumbLabel = Color(0xA8000000)     // the "Plays by itself" label on a thumbnail
+    val PillGlass = Color(0xEB1A1A36)      // DarkPill at 92 %, over a picture: time left, play/pause
+    val RingTrack = Color(0xFF3B3A66)      // the empty part of the time-left ring
+    val BetweenScrim = Color(0x8C050508)   // over the scenery between videos
+    val MutedOnPlate = Color(0xFF4A4950)   // muted text on a focused (light) card
+    val DimHills = Color(0xFF3A0A52)       // the scenery when the TV is closed
+    val DimCloud = Color(0xFF1C1C20)
+    val Firefly = Color(0xFFC6E014)        // the dots on the hills
+    val AvatarInk = Color(0xFF1D2430)      // a profile's initial on its avatar colour
+    val PlayerScrim = Color(0xC70B0B0B)    // the player's paused overlay
+    val ProgressTrack = Color(0xFF5B5A58)  // the empty part of the progress bar
+    val PlayerBadge = Color(0xB30B0B0B)
+    val NameDim = Color(0xFFC9C9CF)        // a profile name that is not focused
+    val Hint = Color(0xFFB9B7D6)           // help text under "Time's up"
+
     /** The name, one colour per letter (ADR 0038). */
     val Letters = listOf(0xFFFF5A5F, 0xFFFF9F1C, 0xFFFFD23F, 0xFF5CD65C, 0xFF4DA3FF, 0xFFB57BFF).map { Color(it) }
 

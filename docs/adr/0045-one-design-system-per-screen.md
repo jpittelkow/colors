@@ -28,6 +28,8 @@ colors has two kinds of screen, and each has exactly one place its look comes fr
 ## Consequences
 
 - A colour or size change is one edit in one file per kind of screen.
+- The TV screens use only the names in `object C`: no colour is typed into a screen file (the last 15 moved into
+  `Theme.kt` on 2026-12-06). A new shade gets a name there first.
 - `tokens.css` no longer points to a file nobody can find.
 - The two looks can drift apart in small ways (a red, a corner radius). That is accepted: matching the TV the kids
   know matters more than matching the parents' page.

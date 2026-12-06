@@ -291,7 +291,7 @@ private fun Controls(
     }
     // The overlay scrolls: the controls fill the first screen with the first row's name and the tops of its
     // pictures showing below, then rows of more videos (2026-11-27: the one row was cut off and couldn't be reached).
-    Box(Modifier.fillMaxSize().background(Color(0xC70B0B0B))) {
+    Box(Modifier.fillMaxSize().background(C.PlayerScrim)) {
         LazyColumn(
             state = list, modifier = Modifier.fillMaxSize(), userScrollEnabled = false,
             contentPadding = PaddingValues(bottom = s(1080 - CONTROL_ROW)),
@@ -304,7 +304,7 @@ private fun Controls(
                     }
                     Row(Modifier.align(Alignment.TopEnd).offset(x = -s(BADGE_W + 40 + 32), y = s(96)), horizontalArrangement = Arrangement.spacedBy(s(16)), verticalAlignment = Alignment.CenterVertically) {
                         if (time?.lastOne == true) Row(
-                            Modifier.height(s(64)).clip(RoundedCornerShape(s(32))).background(Color(0xEB1A1A36)).padding(start = s(10), end = s(24)),
+                            Modifier.height(s(64)).clip(RoundedCornerShape(s(32))).background(C.PillGlass).padding(start = s(10), end = s(24)),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s(12)),
                         ) {
                             Box(Modifier.size(s(44)).clip(CircleShape).background(C.Sun), contentAlignment = Alignment.Center) {
@@ -370,7 +370,7 @@ private fun Timeline(position: Double, duration: Double, onPlayPause: () -> Unit
     Focusable(onPlayPause, modifier.width(s(1728)).height(s(48)), onFocus = onFocusMove) { focused ->
         val done = if (duration > 0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
         val h = if (focused) 12 else 8
-        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(s(h)).clip(RoundedCornerShape(s(h / 2))).background(Color(0xFF5B5A58))) {
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(s(h)).clip(RoundedCornerShape(s(h / 2))).background(C.ProgressTrack)) {
             Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(if (focused) C.Red else C.Plate))
         }
         // Focused: a round handle where we are, so it reads as something to move.
@@ -385,7 +385,7 @@ private const val BADGE_W = 168
 private fun CornerBadge(url: String, modifier: Modifier = Modifier) {
     val s = LocalScale.current
     Column(
-        modifier.width(s(BADGE_W)).clip(RoundedCornerShape(s(24))).background(Color(0xB30B0B0B)).padding(vertical = s(14)),
+        modifier.width(s(BADGE_W)).clip(RoundedCornerShape(s(24))).background(C.PlayerBadge).padding(vertical = s(14)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s(8)),
     ) {
         Wordmark(36)

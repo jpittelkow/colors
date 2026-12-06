@@ -244,7 +244,7 @@ fun ProfilesScreen(nav: Nav) {
                         Box(Modifier.size(s(336)).border(s(12), if (focused) C.Plate else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
                             Avatar(p, 288)
                         }
-                        BasicText(p.name, style = text(36, color = if (focused) Color.White else Color(0xFFC9C9CF)))
+                        BasicText(p.name, style = text(36, color = if (focused) Color.White else C.NameDim))
                     }
                 }
             }
@@ -443,7 +443,7 @@ fun StoppedScreen(nav: Nav, profile: Profile, time: TimeState?, note: String) {
                 closed && time?.opensAt?.isNotEmpty() == true -> "Opens again at ${time.opensAt}."
                 else -> "More time? Scan the square, or on your phone: colors › Kids › ${profile.name} › +10 min"
             }
-            BasicText(hint, style = text(26, color = Color(0xFFB9B7D6)))
+            BasicText(hint, style = text(26, color = C.Hint))
         }
         QrCard("${nav.api.server}/admin/#kid/${profile.id}", 220, "For grown-ups", Modifier.align(Alignment.TopEnd).offset(x = -s(96), y = s(742)))
     }

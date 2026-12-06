@@ -1,0 +1,14 @@
+# Mockups
+
+New screens, and big changes to existing ones, are mocked up before they are built (ADR 0045). Each set is a private
+design canvas the owner can open. The source files are kept outside this public repo because they show the family's
+avatars and names; the canvases are the copies of record.
+
+| Set | What it covers | Canvas |
+|---|---|---|
+| Parents' page, v1 (2026-11-22) | 14 phone screens, one per server-side area: sign-in, kids, library, add a channel, inbox, limits, TVs, Plex and Jellyfin, reports, settings and more | https://claude.ai/artifact/9SFL2Tqifn2uxfHcstZJEz |
+| Design system (2026-11-22) | Tokens, `kt-` components and brand notes behind the parents' page | https://claude.ai/artifact/Mdgjq3sGNmCDeEFCkrqzgp |
+| TV app, v1 (2026-11-23) | 15 screens: who's watching, home, channel, player, last one, time's up, pairing, parent gate and more | https://claude.ai/artifact/RD2DC4tJNLgQvYK37gh6y5 |
+| Between videos | The screen after a video ends (ADR 0044) | [between-videos.html](between-videos.html), in this repo |
+
+The TV's look itself is measured, not drawn: see [reference.md](reference.md).

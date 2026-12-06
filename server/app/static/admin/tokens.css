@@ -1,4 +1,4 @@
-/* kidtube tokens, from the design system's tokens.json (light, then dark). Edit them there and copy here.
+/* kidtube tokens for the parents' page (light, then dark). This file is the source of truth (ADR 0045): edit here.
    Theme (ADR 0033): no data-theme follows the device; data-theme="light" or "dark" on <html> wins either way. */
 :root {
   --surface-100: #f3f5f7; --surface-200: #ffffff; --surface-300: #e1e6eb; --line: #d5dbe1;

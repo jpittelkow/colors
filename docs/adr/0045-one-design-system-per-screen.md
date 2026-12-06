@@ -1,6 +1,6 @@
 # 0045. One design system for each kind of screen
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-06)
 - **Date:** 2026-12-06
 
 ## Context

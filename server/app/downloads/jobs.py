@@ -136,6 +136,7 @@ def retry(db: Database, job_id: int, *, fresh: bool = True) -> None:
 # YouTube refuses a request now and then for no lasting reason, and the same video works minutes later. So a
 # failed download waits and tries again by itself: after 1 minute, then after 5 more. Only then is it "failed".
 RETRY_DELAYS: tuple[float, ...] = (60, 300)
+ROUTE_WAIT_S = 30  # a job the route could not take (pool busy, an exit failed) waits this long, other jobs go on
 AUTO_ATTEMPTS = 6  # the 6-hourly retry job stops trying after this many tries in all; a parent can still try again
 
 
@@ -324,8 +325,9 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
             db.set_setting(pacing.ADDRESS, getattr(downloader, "address", None) or "")
             log.warning("%s; going on over %s", exc, getattr(downloader, "address", None) or "the system's route")
             with db.conn() as c:
+                # A short wait before it is tried again, so a pool with nothing free is not asked in a tight loop.
                 c.execute("UPDATE jobs SET state = 'queued', progress = 0, attempts = max(attempts - 1, 0), "
-                          "error = ?, retry_at = NULL WHERE id = ?", (str(exc)[:2000], job_id))
+                          "error = ?, retry_at = ? WHERE id = ?", (str(exc)[:2000], time.time() + ROUTE_WAIT_S, job_id))
             return True
         if pacing.is_block(exc):  # YouTube wants a break: not this video's fault, so no try is used up
             switch = getattr(downloader, "switch_address", None)

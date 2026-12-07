@@ -156,6 +156,49 @@ def test_trouble_at_the_pool_is_not_the_videos_fault_and_never_shows_the_key(yt,
     assert any(c[0] == "end" for c in p.calls)
 
 
+def test_one_failed_exit_keeps_the_pool_and_rests_nothing(yt, monkeypatch):
+    """offramp answers 502 when one connection's exit failed: the pool is fine and the next job may get another exit."""
+    y, p = yt
+    y.address = "pool"
+
+    def bad_gateway(opts):
+        raise RuntimeError("Unable to connect to proxy: Tunnel connection failed: 502 Bad Gateway")
+
+    fake_youtubedl(monkeypatch, bad_gateway)
+    with pytest.raises(pool.RouteTrouble):
+        y.download("https://www.youtube.com/watch?v=v")
+    assert y.address == "pool" and y.pool.usable()
+
+
+def test_a_refused_home_address_is_never_the_fallback(yt, monkeypatch):
+    """2026-12-06: a 502 sent colors to the system's own address, which YouTube had refused an hour before; that
+    refusal then called a break with the pool's exits free. With every other route resting, it waits for the pool."""
+    y, p = yt
+    for name in ("ipv4", "ipv6", "miami"):
+        y._refused[name] = ytdlp.time.time()
+    y.address = "pool"
+
+    def busy(opts):
+        raise RuntimeError("Unable to connect to proxy: Tunnel connection failed: 503 Service Unavailable")
+
+    seen = fake_youtubedl(monkeypatch, busy)
+    with pytest.raises(pool.RouteTrouble):
+        y.download("https://www.youtube.com/watch?v=v")
+    assert y.address == "pool"  # not None, the system's own (refused) address
+    with pytest.raises(pool.RouteTrouble):  # while the pool rests, a call waits instead of going out unproxied
+        y.download("https://www.youtube.com/watch?v=v")
+    assert all("proxy" in o for o in seen)
+
+
+def test_a_refusal_off_the_pool_goes_back_to_a_pool_free_again_soon(yt):
+    y, p = yt
+    for name in ("ipv6", "miami"):
+        y._refused[name] = ytdlp.time.time()
+    y.pool.rest(60)  # a moment ago the pool's proxy had nothing free
+    y.address = "ipv4"
+    assert y.switch_address() == "pool"  # not a break: the pool is free again within minutes
+
+
 def test_the_queue_puts_a_pool_trouble_back_without_using_a_try(env):
     def download(url, on_progress=lambda p: None):
         raise pool.RouteTrouble("The download pool could not take it (503)")

@@ -141,6 +141,12 @@ others. Its own rotation and rests stay in charge.
   30 seconds. When the pool's proxy refuses or cannot be reached, the download goes back in the queue without using
   up a try and the next route takes it. After a wrong key (407) the pool is left alone for 15 minutes; after
   anything else, one minute.
+- **The next route is never one YouTube refused lately** (added 2026-12-07, after one failed exit sent downloads to
+  the home address YouTube had refused an hour before, and that refusal called a break with exits free). A 502 from
+  the pool means one connection's exit failed: colors stays on the pool and rests nothing. With every other route
+  resting, colors waits for the pool (the download goes back in the queue for 30 seconds) rather than send a call
+  out over a refused address; and a refusal anywhere goes back to the pool, not to a break, when the pool is free
+  again within five minutes.
 - The key never appears in an error the page shows: an error text that quotes the proxy address has the key taken
   out.
 - Later, once this has held up: the pool as the only route, and the tunnel routes removed. That is a decision of its

@@ -32,6 +32,7 @@ OUT_TEMPLATE = (
 # such as through a VPN tunnel.
 ROUTES = {"ipv4": "0.0.0.0", "ipv6": "::"}
 _PROBE = {False: "8.8.8.8", True: "2001:4860:4860::8888"}  # by "is it IPv6"
+POOL_WAIT_S = 5 * 60  # a pool that is free again within this long is waited for rather than a break called
 REST_S = 6 * 3600  # a route YouTube refused is left alone this long; all of them resting means a real break
 
 
@@ -188,11 +189,11 @@ class YtDlp:
         if self.address != pool.ROUTE:  # the pool rests the one address YouTube refused; its other exits go on
             self._refused[self.address or "ipv4"] = now  # left alone, the system (and yt-dlp) use IPv4
         moved = self._next(now)
-        if not moved and self.address == pool.ROUTE:
-            # Every other route is resting, but the pool rested only the one address YouTube refused: if it still has
-            # an exit free, stay on it (the next job gets another exit) rather than call a break.
+        if not moved and self.pool.pool:
+            # Every other route is resting, but the pool rests only the one address YouTube refused: if it has an exit
+            # free, or will have within a few minutes, go (back) to it rather than call a break.
             self.pool.forget()
-            if self.pool.usable(now):
+            if self.pool.usable(now) or self.pool.wait_until - now <= POOL_WAIT_S:
                 moved = pool.ROUTE
         if moved:
             self.address = moved
@@ -205,7 +206,10 @@ class YtDlp:
             return None
         if self.pool.pool and self.pool.usable():
             return pool.new_job()
-        self.address = self._next(time.time())
+        moved = self._next(time.time())
+        if not moved:  # every other route is one YouTube refused lately: wait for the pool, never send over those
+            raise pool.RouteTrouble("The download pool has no exit free just now, and the other routes are resting")
+        self.address = moved
         return None
 
     def _pool_trouble(self, exc: Exception) -> pool.RouteTrouble | None:
@@ -214,8 +218,14 @@ class YtDlp:
         text = self._scrub(str(exc))
         if "proxy" not in text.lower():
             return None
+        if "502" in text:
+            # The pool's answer for one connection whose exit (or the site) failed: the pool itself is fine, and the
+            # next job may well get another exit. Stay on it.
+            return pool.RouteTrouble(f"The download pool's exit failed for this call ({text[:200]})")
         self.pool.rest(15 * 60 if "407" in text else 60)
-        self.address = self._next(time.time())
+        # The next route YouTube has not refused lately; with none, stay on the pool and wait for it. Never fall back
+        # to the system's own address when YouTube has just refused it: that is what turned one hiccup into a break.
+        self.address = self._next(time.time()) or pool.ROUTE
         return pool.RouteTrouble(f"The download pool could not take it ({text[:200]})")
 
     def _scrub(self, text: str) -> str:

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Library: a change that failed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/kidtube/tokens.css">
+<link rel="stylesheet" href="ds/kidtube/bundle.css">
+<link rel="stylesheet" href="library.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&amp;family=Nunito:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--brand)}
+</style>
+</helmet>
+<div class="kt-page phone" style="height: 980px">
+<div class="kt-top">
+<h1 class="kt-top__title"><span class="kt-wordmark" role="img" aria-label="colors"><span aria-hidden="true">c</span><span aria-hidden="true">o</span><span aria-hidden="true">l</span><span aria-hidden="true">o</span><span aria-hidden="true">r</span><span aria-hidden="true">s</span></span></h1>
+<form><label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search your library, YouTube and Plex, or paste a YouTube link</label><input id="q" class="kt-input kt-input--search" type="search" value="trains" placeholder="Search or paste a YouTube link"></form>
+<button class="kt-btn kt-btn--primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>More ways</button>
+</div>
+<div class="body">
+<div class="kt-row lib-filters">
+<div class="kt-row"><button class="kt-chip" type="button" aria-pressed="true">Everyone</button><button class="kt-chip" type="button" aria-pressed="false">Sam</button><button class="kt-chip" type="button" aria-pressed="false">Alex</button><button class="kt-chip" type="button" aria-pressed="false">Nobody yet</button></div>
+<div class="seg" role="group" aria-label="Show"><button type="button" aria-pressed="false">Channels 2</button><button type="button" aria-pressed="true">Videos 47</button><button type="button" aria-pressed="false">Not watched lately</button></div>
+</div>
+<div class="lib-sum"><strong>{{sumText}}</strong><button class="kt-btn kt-btn--sm" type="button" onClick="{{sumAct}}">{{sumBtn}}</button></div>
+<div class="kt-grid">
+<sc-for list="{{videos}}" as="v" hint-placeholder-count="6">
+<button class="{{v.cls}}" type="button" aria-pressed="{{v.pressed}}" onClick="{{v.toggle}}">
+<span class="{{v.thumb}}"><span class="pick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="kt-thumb__time">{{v.time}}</span></span>
+<span class="kt-video__body"><span class="kt-video__title">{{v.title}}</span><span class="kt-muted">{{v.channel}}</span><span class="kt-muted">{{v.who}}</span></span>
+</button>
+</sc-for>
+</div>
+</div>
+<sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
+<div class="toast-spot" style="bottom: 144px"><div class="{{noteCls}}" role="status"><span>{{note}}</span><sc-if value="{{canUndo}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{undo}}">Undo</button></sc-if></div></div>
+</sc-if>
+<div class="selbar">
+<div class="selbar__top"><span class="selbar__count">{{countText}}</span><a class="kt-btn kt-btn--sm" href="Main.dc.html" style="color: var(--ink)">Done</a></div>
+<div class="selbar__who"><span class="kt-muted">Who can see them</span>
+<sc-for list="{{who}}" as="p" hint-placeholder-count="3"><button class="kt-chip" type="button" aria-pressed="{{p.pressed}}" onClick="{{p.tap}}">{{p.label}}</button></sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":980}}'>
+class Component extends DCLogic {
+start() {
+return { picked: { v1: true, v2: true, v4: true, v5: true, v6: true }, all: false, sees: { v1: "sa", v2: "s", v3: "sa", v4: "s", v5: "sa", v6: "s" }, rest: { s: 41, a: 22, g: 0 }, note: "Couldn't change them. Nothing was changed.", bad: true, before: null };
+}
+renderVals() {
+const s = this.state && this.state.picked ? this.state : this.start();
+const set = (patch) => this.setState(Object.assign({}, s, patch));
+const HIDDEN = 41, TOTAL = 47;
+const people = [["s", "Sam"], ["a", "Alex"], ["g", "Guest"]];
+const rows = [
+["v1", "sky", "12:04", "Steam trains in the snow", "Little Rail Yard"],
+["v2", "sun", "3:41", "Counting trains: 1 to 10", "Song Garden"],
+["v3", "mint", "8:15", "How trains stay on the track", "Why Is That?"],
+["v4", "coral", "21:30", "Freight trains at the crossing", "Little Rail Yard"],
+["v5", "grape", "2:58", "The night train song", "Song Garden"],
+["v6", "sand", "14:22", "Building a wooden train set", "Workshop Junior"]
+];
+const ids = rows.map((r) => r[0]);
+const pickedIds = ids.filter((id) => s.picked[id]);
+const n = pickedIds.length + (s.all ? HIDDEN : 0);
+const forWho = (code) => {
+const l = people.filter((p) => code.indexOf(p[0]) >= 0).map((p) => p[1]);
+if (!l.length) return "For nobody yet";
+return "For " + (l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0]);
+};
+const things = (k) => (k === 1 ? "this video" : k === TOTAL ? "all " + k : "these " + k + " videos");
+const who = people.map((p) => {
+const key = p[0], name = p[1];
+const have = pickedIds.filter((id) => s.sees[id].indexOf(key) >= 0).length + (s.all ? s.rest[key] : 0);
+const pressed = n > 0 && have === n ? "true" : have === 0 ? "false" : "mixed";
+return {
+pressed: pressed,
+label: pressed === "mixed" ? name + " · " + have + " of " + n : name,
+tap: () => {
+if (!n) return set({ note: "Pick some videos first.", bad: false, before: null });
+const give = pressed !== "true";
+const sees = Object.assign({}, s.sees);
+pickedIds.forEach((id) => { const without = sees[id].replace(key, ""); sees[id] = give ? without + key : without; });
+const rest = Object.assign({}, s.rest);
+if (s.all) rest[key] = give ? HIDDEN : 0;
+set({ sees: sees, rest: rest, bad: false, before: { sees: s.sees, rest: s.rest },
+note: give ? name + " can now see " + things(n) + "." : name + " can't see " + things(n) + " now." });
+}
+};
+});
+const allSel = n === TOTAL;
+const everyId = {};
+ids.forEach((id) => { everyId[id] = true; });
+return {
+videos: rows.map((r) => ({
+cls: "kt-video kt-video--big pickable" + (s.picked[r[0]] ? " is-picked" : ""),
+pressed: s.picked[r[0]] ? "true" : "false",
+thumb: "kt-thumb th-" + r[1], time: r[2], title: r[3], channel: r[4], who: forWho(s.sees[r[0]]),
+toggle: () => { const picked = Object.assign({}, s.picked); picked[r[0]] = !picked[r[0]]; set({ picked: picked }); }
+})),
+who: who,
+sumText: allSel ? "All 47 selected" : "Tap videos to pick them",
+sumBtn: allSel ? "Clear" : "Select all 47",
+sumAct: () => (allSel ? set({ picked: {}, all: false }) : set({ picked: everyId, all: true })),
+countText: n ? n + " selected" : "Nothing selected yet",
+hasNote: !!s.note, note: s.note, noteCls: "toast toast--undo" + (s.bad ? " toast--bad" : ""),
+canUndo: !!s.before,
+undo: () => set({ sees: s.before.sees, rest: s.before.rest, before: null, note: "Put back as it was." })
+};
+}
+}
+</script>
+</body>
+</html>

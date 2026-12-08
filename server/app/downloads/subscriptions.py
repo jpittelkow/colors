@@ -245,8 +245,9 @@ def apply_retention(db: Database, library_dir: Path, now: float | None = None) -
                     profiles = {
                         r[0]
                         for r in c.execute(
-                            "SELECT profile_id FROM assignments WHERE item_id = ? OR container_id = ?",
-                            (it["id"], s["container_id"]),
+                            "SELECT profile_id FROM assignments WHERE (item_id = ? OR container_id = ?) "
+                            "AND profile_id NOT IN (SELECT profile_id FROM held_back WHERE item_id = ?)",  # ADR 0046
+                            (it["id"], s["container_id"], it["id"]),
                         )
                     }
                     done = {

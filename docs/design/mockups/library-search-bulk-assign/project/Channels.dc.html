@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Library: channels taken away from one boy</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/kidtube/tokens.css">
+<link rel="stylesheet" href="ds/kidtube/bundle.css">
+<link rel="stylesheet" href="library.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&amp;family=Nunito:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--brand)}
+</style>
+</helmet>
+<div class="kt-page phone" style="height: 940px">
+<div class="kt-top">
+<h1 class="kt-top__title"><span class="kt-wordmark" role="img" aria-label="colors"><span aria-hidden="true">c</span><span aria-hidden="true">o</span><span aria-hidden="true">l</span><span aria-hidden="true">o</span><span aria-hidden="true">r</span><span aria-hidden="true">s</span></span></h1>
+<form><label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search your library, YouTube and Plex, or paste a YouTube link</label><input id="q" class="kt-input kt-input--search" type="search" placeholder="Search or paste a YouTube link"></form>
+<button class="kt-btn kt-btn--primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>More ways</button>
+</div>
+<div class="body">
+<div class="kt-row lib-filters">
+<div class="kt-row"><button class="kt-chip" type="button" aria-pressed="true">Everyone</button><button class="kt-chip" type="button" aria-pressed="false">Sam</button><button class="kt-chip" type="button" aria-pressed="false">Alex</button><button class="kt-chip" type="button" aria-pressed="false">Nobody yet</button></div>
+<div class="seg" role="group" aria-label="Show"><button type="button" aria-pressed="true">Channels</button><button type="button" aria-pressed="false">Videos</button><button type="button" aria-pressed="false">Not watched lately</button></div>
+</div>
+<div class="lib-sum"><strong>Tap channels to pick them</strong><button class="kt-btn kt-btn--sm" type="button">Select all 38</button></div>
+<div class="chan-grid">
+<sc-for list="{{channels}}" as="c" hint-placeholder-count="9">
+<button class="{{c.cls}}" type="button" aria-pressed="{{c.pressed}}">
+<span class="pick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+<span class="{{c.pic}}" aria-hidden="true">{{c.letter}}</span>
+<span class="chan-card__title">{{c.title}}</span>
+<span class="kt-muted chan-card__meta">{{c.count}}</span>
+<span class="kt-muted chan-card__meta">{{c.who}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+<div class="toast-spot" style="bottom: 144px"><div class="toast toast--undo" role="status"><span>Sam can't see these 3 channels now.</span><button type="button">Undo</button></div></div>
+<div class="selbar">
+<div class="selbar__top"><span class="selbar__count">3 channels selected</span><button class="kt-btn kt-btn--sm" type="button">Done</button></div>
+<div class="selbar__who"><span class="kt-muted">Who can see them</span>
+<button class="kt-chip" type="button" aria-pressed="false">Sam</button><button class="kt-chip" type="button" aria-pressed="true">Alex</button><button class="kt-chip" type="button" aria-pressed="false">Guest</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+const rows = [
+["sky", "Little Rail Yard", "31 videos", "For Alex", true],
+["sun", "Song Garden", "58 videos", "For Sam and Alex", false],
+["mint", "Why Is That?", "24 videos", "For Alex", true],
+["coral", "Big Machines", "40 videos", "For Sam and Alex", false],
+["sand", "Workshop Junior", "12 videos", "For Alex", false],
+["leaf", "Pond Life", "19 videos", "For Alex", true],
+["grape", "Story Lantern", "27 videos", "For Sam", false],
+["berry", "Kitchen Science", "15 videos", "For nobody yet", false],
+["sky", "Paper Planes", "9 videos", "For Sam and Alex", false]
+];
+return { channels: rows.map((r) => ({
+cls: "chan-card pickable" + (r[4] ? " is-picked" : ""), pressed: r[4] ? "true" : "false",
+pic: "kt-avatar chan-card__pic th-" + r[0], letter: r[1].slice(0, 1), title: r[1], count: r[2], who: r[3]
+})) };
+}
+}
+</script>
+</body>
+</html>

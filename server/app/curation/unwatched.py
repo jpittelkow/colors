@@ -63,7 +63,9 @@ def report(db: Database, library_dir: Path, now: float | None = None) -> dict:
             "count(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM watch_state ws WHERE ws.profile_id = a.profile_id "
             "  AND ws.item_id = i.id AND ws.watched = 1) THEN i.id END) AS finished "
             "FROM assignments a JOIN items i ON (i.container_id = a.container_id OR i.id = a.item_id) "
-            "WHERE i.status = 'ready' AND i.approval = 'approved' GROUP BY a.profile_id, i.container_id")}
+            "WHERE i.status = 'ready' AND i.approval = 'approved' AND NOT EXISTS (SELECT 1 FROM held_back hb "
+            "  WHERE hb.profile_id = a.profile_id AND hb.item_id = i.id) "  # ADR 0046
+            "GROUP BY a.profile_id, i.container_id")}
         # His newest play per channel: a start or a finish in the log, or a resume point.
         last: dict[tuple[int, int], float] = {}
         for r in c.execute(

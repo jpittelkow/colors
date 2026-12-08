@@ -96,7 +96,9 @@ def rehome(c, item_id: int, v: VideoInfo) -> bool:
     # Anyone who could see it through the old folder keeps seeing this video.
     c.execute(
         "INSERT OR IGNORE INTO assignments (profile_id, item_id) SELECT profile_id, ? FROM assignments "
-        "WHERE container_id = ?", (item_id, row["id"]))
+        "WHERE container_id = ? AND profile_id NOT IN (SELECT profile_id FROM held_back WHERE item_id = ?)",
+        (item_id, row["id"], item_id))
+    c.execute("DELETE FROM held_back WHERE item_id = ?", (item_id,))  # held back belongs to the old folder (ADR 0046)
     c.execute("UPDATE items SET container_id = ? WHERE id = ?", (new, item_id))
     if not c.execute("SELECT 1 FROM items WHERE container_id = ? LIMIT 1", (row["id"],)).fetchone():
         c.execute("DELETE FROM containers WHERE id = ?", (row["id"],))

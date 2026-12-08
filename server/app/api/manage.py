@@ -81,6 +81,10 @@ def channel(cid: int, request: Request) -> dict:
                 (cid,),
             )
         ]
+        held: dict[int, list[int]] = {}  # videos here held back from a boy who has the channel (ADR 0046)
+        for r in c.execute("SELECT hb.profile_id, hb.item_id FROM held_back hb JOIN items i ON i.id = hb.item_id "
+                           "WHERE i.container_id = ? ORDER BY hb.item_id", (cid,)):
+            held.setdefault(r["profile_id"], []).append(r["item_id"])
     for it in items:
         it["has_thumb"] = bool(it.pop("thumb_path")) or it["source"] == "plex"
     ch = dict(row)
@@ -88,6 +92,7 @@ def channel(cid: int, request: Request) -> dict:
         ch["url"] = jobs.channel_url(ch["external_id"], ch["url"] or "")
     return {
         "channel": ch, "subscription": dict(sub) if sub else None, "profile_ids": profile_ids, "items": items,
+        "held_back": [{"profile_id": p, "item_ids": ids} for p, ids in held.items()],
     }
 
 
@@ -170,6 +175,9 @@ def channel_patch(cid: int, body: ChannelPatch, request: Request) -> dict:
             c.execute("DELETE FROM assignments WHERE container_id = ?", (cid,))
             for pid in body.profile_ids:
                 c.execute("INSERT INTO assignments (profile_id, container_id) VALUES (?, ?)", (pid, cid))
+            # Held back only means something while he has the channel (ADR 0046).
+            c.execute("DELETE FROM held_back WHERE item_id IN (SELECT id FROM items WHERE container_id = ?) "
+                      "AND profile_id NOT IN (SELECT profile_id FROM assignments WHERE container_id = ?)", (cid, cid))
     return {"ok": True}
 
 
@@ -316,6 +324,7 @@ def item_detail(item_id: int, request: Request) -> dict:
         item["channel_profile_ids"] = [
             r[0] for r in c.execute("SELECT profile_id FROM assignments WHERE container_id = ?", (item["container_id"],))
         ]
+        item["held_back_ids"] = [r[0] for r in c.execute("SELECT profile_id FROM held_back WHERE item_id = ?", (item_id,))]
         item["tags"] = sorted(
             {
                 r[0]

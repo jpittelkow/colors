@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>One video: held back from one boy</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/kidtube/tokens.css">
+<link rel="stylesheet" href="ds/kidtube/bundle.css">
+<link rel="stylesheet" href="library.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&amp;family=Nunito:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--brand)}
+</style>
+</helmet>
+<div class="kt-page phone" style="height: 760px">
+<div class="kt-top" style="flex-wrap: nowrap">
+<a class="kt-iconbtn" href="Main.dc.html" aria-label="Back" style="color: var(--ink)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<h1 class="kt-top__title" style="flex-basis: auto">Video</h1>
+<button class="kt-btn kt-btn--quiet" type="button">Preview</button>
+</div>
+<div class="body">
+<div class="kt-video kt-video--big">
+<div class="kt-thumb th-coral"><span class="kt-thumb__time">21:30</span></div>
+<div class="kt-video__meta">
+<span class="kt-avatar th-sky" aria-hidden="true">L</span>
+<div class="kt-video__body"><div class="kt-video__title" style="font-size: 17px; line-height: 23px">Freight trains at the crossing</div><div class="kt-muted">Little Rail Yard · 2026-03-14</div></div>
+</div>
+</div>
+<div class="kt-row" style="flex-wrap: nowrap">
+<button class="kt-btn" type="button" style="flex: 1" disabled>Approved</button>
+<button class="kt-btn" type="button" style="flex: 1">Hide from the boys</button>
+</div>
+<div class="kt-stack" style="gap: 8px">
+<h2 class="kt-label" style="margin: 8px 0 0">Who can see it</h2>
+<div class="kt-row"><button class="kt-chip" type="button" aria-pressed="false">Sam</button><button class="kt-chip" type="button" aria-pressed="true">Alex</button><button class="kt-chip" type="button" aria-pressed="false">Guest</button></div>
+<p class="kt-muted" style="margin: 0">Sam has the rest of Little Rail Yard. This video is held back from him. Tap his name to give it back.</p>
+</div>
+<div class="kt-stack" style="gap: 8px">
+<h2 class="kt-label" style="margin: 8px 0 0">Tags</h2>
+<div class="kt-row"><button class="kt-chip" type="button">trains ×</button><input class="kt-input" placeholder="add a tag" aria-label="Add a tag" style="min-height: 36px; width: 110px; padding: 0 12px"></div>
+</div>
+</div>
+<nav class="kt-nav" aria-label="Sections">
+<a aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11" rx="2"></rect><path d="M8 20h8"></path></svg>Library</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M8 12.5l2.8 2.8L16.5 9.5"></path></svg>Approve</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9.5" r="2.3"></circle><path d="M3.5 19c.6-3.4 2.8-5 5.5-5s4.9 1.6 5.5 5M15 14.6c2.6-.3 4.8 1 5.5 4.4"></path></svg>Kids</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"></path><path d="M4.5 19.5h15"></path></svg>Downloads</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>Jobs</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="17" r="2"></circle></svg>Settings</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

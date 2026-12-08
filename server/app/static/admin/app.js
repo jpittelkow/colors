@@ -40,9 +40,10 @@ const icon = (name) => h("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" },
 const iconBtn = (name, label, onclick, primary) =>
   h("button", { class: "kt-iconbtn" + (primary ? " kt-iconbtn--primary" : ""), type: "button", "aria-label": label, title: label, onclick }, icon(name));
 
-function toast(text) {
+// `bad` paints it red: something did not happen.
+function toast(text, bad = false) {
   document.querySelector(".toast")?.remove();
-  const t = h("div", { class: "toast", role: "status" }, text);
+  const t = h("div", { class: bad ? "toast toast--bad" : "toast", role: bad ? "alert" : "status" }, text);
   document.body.append(t);
   setTimeout(() => t.remove(), 3500);
 }
@@ -194,6 +195,7 @@ function topBar(title, { back, action, search } = {}) {
 let screensDrawn = 0;  // the router's "slow screen" placeholder only shows while nothing has been drawn yet
 function screen(title, opts, ...body) {
   screensDrawn++;
+  document.body.classList.remove("selecting");  // the Library's select mode ends with its screen
   if (lastActivity) drawStall(lastActivity);  // its link to Downloads depends on the screen
   fill(app, topBar(title, opts), h("div", { class: "content" }, STALL_ON.has(viewName) ? stallBox : null, ...body));
   window.scrollTo(0, 0);
@@ -298,15 +300,32 @@ function addButtons(v) {
   return holder;
 }
 
-function searchForm(value = "") {
+// The one search box (ADR 0037). Enter searches your library, Plex and YouTube together. In the Library, `onType`
+// also narrows what is on the page while you type (ADR 0046).
+function searchForm(value = "", { onType } = {}) {
   const q = h("input", { id: "q", class: "kt-input kt-input--search", type: "search", value, enterkeyhint: "search",
-    placeholder: "Search or paste a YouTube link" });
+    placeholder: "Search or paste a YouTube link", autocomplete: "off" });
+  if (onType) q.addEventListener("input", () => onType(q.value));
   return h("form", { class: "search-form", onsubmit: (e) => { e.preventDefault(); const t = q.value.trim(); if (t) go("find/" + encodeURIComponent(t)); } },
     h("label", { for: "q", class: "sr" }, "Search your library, YouTube and Plex, or paste a YouTube link"), q);
 }
 
-const libState = { who: 0, view: "channels", page: 1 };
+// `who` is 0 (everyone), a profile's id, or "none" (what nobody can see yet). `q` is what is typed in the search box.
+const libState = { who: 0, view: "channels", page: 1, q: "" };
 const PAGE = 24;
+// Select mode (ADR 0046): pick many videos or channels, then say who can see them. `sees` keeps each picked id with
+// the profiles that can see it now; `allKey` names the list (view, who, words) that "Select all" last took whole.
+const libSel = { on: false, kind: "videos", sees: new Map(), allKey: "" };
+
+const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const isLink = (q) => /^https?:\/\//i.test(q.trim());
+// The words a search must all find. A pasted link is not a search of the library.
+const searchWords = (q) => (isLink(q) ? [] : q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8));
+function nameList(ids) {
+  const l = profiles.filter((p) => ids.includes(p.id)).map((p) => p.name);
+  return l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : l[0] || "";
+}
+const forText = (ids) => (ids.length ? `For ${nameList(ids)}` : "For nobody yet");
 
 /** Numbered pages: Previous, 1 … 4 5 6 … 12, Next. Nothing when it all fits on one page. */
 function pager(page, pages, onGo) {
@@ -339,6 +358,31 @@ function videoCard(it) {
     h("div", { class: "kt-video__body" }, h("div", { class: "kt-video__title" }, it.title), h("div", { class: "kt-muted" }, it.container_title)));
 }
 
+// The same cards in select mode: a tap picks instead of opening, and each says who it is for.
+const pickMark = () => h("span", { class: "pick", "aria-hidden": "true" }, icon("check"));
+function pickVideoCard(it, picked, onPick) {
+  const src = itemThumb(it);
+  return h("button", { class: "kt-video kt-video--big pickable" + (picked ? " is-picked" : ""), type: "button", "aria-pressed": picked ? "true" : "false",
+    onclick: (e) => onPick(e.currentTarget) },
+    h("span", { class: "kt-thumb" }, src ? h("img", { src: rel(src), alt: "", loading: "lazy" }) : null, pickMark(),
+      it.duration_s ? h("span", { class: "kt-thumb__time" }, mins(it.duration_s)) : null),
+    h("span", { class: "kt-video__body" }, h("span", { class: "kt-video__title" }, it.title), h("span", { class: "kt-muted" }, it.container_title),
+      h("span", { class: "kt-muted" }, forText(it.profile_ids))));
+}
+function pickChannelCard(c, picked, onPick) {
+  const pic = c.source === "plex" ? plexPoster(c.external_id, c.title, "poster--round chan-card__pic")
+    : chanAvatar(c.external_id, c.thumb_url, c.title, "chan-card__pic");
+  // The channel is "for" the boys who have all of it. A boy with only some of its videos by name is said apart.
+  const some = c.seen_by.filter((id) => !c.profile_ids.includes(id));
+  return h("button", { class: "chan-card pickable" + (picked ? " is-picked" : ""), type: "button", "aria-pressed": picked ? "true" : "false",
+    onclick: (e) => onPick(e.currentTarget) },
+    pickMark(), pic,
+    h("span", { class: "chan-card__title" }, c.title),
+    h("span", { class: "kt-muted chan-card__meta" }, plural(c.approved, "video")),
+    c.profile_ids.length || !some.length ? h("span", { class: "kt-muted chan-card__meta" }, forText(c.profile_ids)) : null,
+    some.length ? h("span", { class: "kt-muted chan-card__meta" }, `Some videos for ${nameList(some)}`) : null);
+}
+
 // ---- Not watched lately (ADR 0042): channels a boy can watch but hasn't started in a while. Suggests; never acts. --
 
 const gbText = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
@@ -362,8 +406,9 @@ function reasonText(r, name) {
   return null;
 }
 
-function unwatchedView(nw, chans, who, redraw) {
-  const list = unwatchedFor(nw, who);
+// `match` keeps only the channels the Library's search box asks for.
+function unwatchedView(nw, chans, who, redraw, match = () => true) {
+  const list = unwatchedFor(nw, who).filter(match);
   const byId = new Map(chans.map((c) => [c.id, c]));
   const drop = (ch) => { nw.channels = nw.channels.filter((x) => x !== ch); redraw(); };
   const putBack = (ch) => {
@@ -465,7 +510,7 @@ function unwatchedView(nw, chans, who, redraw) {
       acts);
   };
 
-  const empty = nw.empty.filter((ch) => !who || ch.profile_ids.includes(who));
+  const empty = nw.empty.filter((ch) => (!who || ch.profile_ids.includes(who)) && match(ch));
   return [
     h("p", { class: "nw-lead" }, `Channels ${who ? kidName(who) : "a boy"} can watch but hasn't started in ${nw.days} day${nw.days === 1 ? "" : "s"}, longest first. `,
       h("a", { href: "#settings" }, "Change the days")),
@@ -486,41 +531,274 @@ function unwatchedView(nw, chans, who, redraw) {
 
 async function viewLibrary() {
   const [chans, nw] = await Promise.all([api("/channels"), api("/unwatched").catch(() => null)]);
+  Object.assign(libSel, { on: false, allKey: "" });
+  libSel.sees.clear();
+  if (libState.view === "unwatched" && !nw) libState.view = "channels";
+  if (libState.who && libState.who !== "none" && !profiles.some((p) => p.id === libState.who)) libState.who = 0;
   const kids = profiles.filter((p) => p.kind === "child");
   const box = h("div", { class: "kt-stack", style: "gap:16px" });
+  const head = h("div", { class: "lib-head", hidden: true });
   const who = h("div", { class: "kt-row" });
   const view = h("div", { class: "seg", role: "group", "aria-label": "Show" });
+  const bar = h("div", { class: "selbar", role: "region", "aria-label": "Selected", hidden: true });
   // A to Z, ignoring case and a leading "The" (2026-11-24).
   const sortName = (t) => t.replace(/^the\s+/i, "");
   const inLibrary = chans.filter((c) => c.approved > 0 || c.sub_id || c.profile_ids.length)
     .sort((a, b) => sortName(a.title).localeCompare(sortName(b.title), undefined, { sensitivity: "base", numeric: true }));
   const onlyWaiting = chans.filter((c) => !inLibrary.includes(c) && c.waiting).length;
-  let videos = [], total = 0;
+  // `total`: how many videos the filters match. `everyone`: how many match with nobody's name on, asked for only
+  // when a boy's own list comes back empty. `pending`: words were typed and the server has not answered for them.
+  let videos = [], total = null, everyone = null, failed = false, pending = false, seq = 0, typing = null, applying = false;
 
-  // One page at a time, numbered (the owner: pages, not "Show more").
-  const loadVideos = async (reset) => {
+  // ---- what the filters ask for (ADR 0046) ----------------------------------------------------------------------
+  const qText = () => libState.q.trim();
+  const words = () => searchWords(libState.q);
+  const searching = () => words().length > 0;
+  const matchTitle = (t) => { const l = t.toLowerCase(); return words().every((w) => l.includes(w)); };
+  const whoName = () => (libState.who && libState.who !== "none" ? kidName(libState.who) : "");
+  const whoHas = (c) => (libState.who === "none" ? !c.seen_by.length : !libState.who || c.seen_by.includes(libState.who));
+  const shownChans = () => inLibrary.filter((c) => whoHas(c) && matchTitle(c.title));
+  const nwWho = () => (libState.who === "none" ? 0 : libState.who);
+  const nwMatch = (ch) => matchTitle(ch.title);
+  const listKey = () => [libState.view, libState.who, words().join(" ")].join("|");
+  const itemsUrl = (extra, w = libState.who) => "/items?approval=approved&order=title" + (searching() ? `&q=${encodeURIComponent(words().join(" "))}` : "")
+    + (w === "none" ? "&nobody=true" : w ? `&profile_id=${w}` : "") + extra;
+
+  // Asks the server for what the filters now need: this page of videos, or only how many match while channels are
+  // on show. One page at a time, numbered (the owner: pages, not "Show more"). An answer that comes back after a
+  // newer question is dropped.
+  const refresh = async ({ reset = true, quiet = false, drawn = false } = {}) => {
+    const my = ++seq;
+    clearTimeout(typing);
     if (reset) libState.page = 1;
-    const r = await api(`/items?approval=approved&total=true&order=title&limit=${PAGE}&offset=${(libState.page - 1) * PAGE}` + (libState.who ? `&profile_id=${libState.who}` : ""));
-    videos = r.items; total = r.total;
-  };
-  const draw = () => {
-    fill(who, [{ id: 0, name: "Everyone" }, ...kids].map((p) => h("button", { class: "kt-chip", type: "button", "aria-pressed": libState.who === p.id ? "true" : "false",
-      onclick: () => run(async () => { libState.who = p.id; if (libState.view === "videos") await loadVideos(true); draw(); }) }, p.name)));
-    const nwCount = nw ? unwatchedFor(nw, libState.who).length : 0;
-    fill(view, [["channels", "Channels"], ["videos", "Videos"], ...(nw ? [["unwatched", "Not watched lately"]] : [])].map(([v, t]) => h("button", { type: "button", "aria-pressed": libState.view === v ? "true" : "false",
-      onclick: () => run(async () => { libState.view = v; if (v === "videos") { fill(box, skelGrid(4)); await loadVideos(true); } draw(); }) },
-      t, v === "unwatched" && nwCount ? h("span", { class: "nw-count", "aria-label": `${nwCount} channels` }, String(nwCount)) : null)));
-    if (libState.view === "unwatched" && nw) {
-      fill(box, unwatchedView(nw, chans, libState.who, draw));
-    } else if (libState.view === "channels" || libState.view === "unwatched") {
-      const shown = inLibrary.filter((c) => !libState.who || c.seen_by.includes(libState.who));
-      fill(box, shown.length ? h("div", { class: "chan-grid" }, shown.map(channelCard))
-        : h("div", { class: "empty" }, libState.who ? `Nothing for ${namesOf([libState.who])} yet. Open a channel and choose who can see it.` : "No channels yet."));
-    } else {
-      fill(box, videos.length ? h("div", { class: "kt-grid" }, videos.map(videoCard)) : h("div", { class: "empty" }, "No approved videos yet."),
-        pager(libState.page, Math.ceil(total / PAGE), (n) => run(async () => { libState.page = n; fill(box, skelGrid(4)); await loadVideos(false); draw(); box.scrollIntoView({ block: "start" }); })));
+    const inVideos = libState.view === "videos";
+    if (!inVideos) {  // channels are all here already: show them at once, the video count follows
+      pending = searching();
+      if (!pending) { total = everyone = null; failed = false; }
+      if (!drawn) draw();
+      if (!pending) return;
     }
+    const slow = quiet || !inVideos ? null : setTimeout(() => { if (my === seq) drawLoading(); }, 150);
+    try {
+      const r = await api(itemsUrl(inVideos ? `&total=true&limit=${PAGE}&offset=${(libState.page - 1) * PAGE}` : "&total=true&limit=1"));
+      const all = searching() && libState.who && !r.total && !shownChans().length ? (await api(itemsUrl("&total=true&limit=1", 0))).total : null;
+      if (my !== seq) return;
+      if (inVideos && !r.items.length && r.total && libState.page > 1) {  // the page asked for is past the end now
+        libState.page = Math.ceil(r.total / PAGE);
+        return refresh({ reset: false, quiet });
+      }
+      if (inVideos) videos = r.items;
+      total = r.total; everyone = all; failed = false;
+    } catch (e) {
+      if (my !== seq) return;
+      failed = inVideos;
+      if (!inVideos) total = everyone = null;
+    } finally { clearTimeout(slow); }
+    pending = false;
+    if (inVideos || !shownChans().length) draw(); else drawFilters();  // a full channel grid is not drawn twice
   };
+  const onType = (text) => {
+    libState.q = text;
+    seq++;  // an answer on its way is for the old words
+    pending = searching();
+    if (libState.view !== "videos") { total = everyone = null; draw(); }  // channels narrow at once; they are all here
+    clearTimeout(typing);
+    typing = setTimeout(() => run(() => refresh({ drawn: libState.view !== "videos" })), 250);
+  };
+  const setView = (v) => {
+    if (v === "unwatched" && libState.who === "none") libState.who = 0;
+    if (libSel.on && v !== libState.view) {  // a selection is of videos or of channels, never both
+      libSel.sees.clear();
+      libSel.allKey = "";
+      if (v === "unwatched") libSel.on = false; else libSel.kind = v;
+    }
+    libState.view = v;
+    drawFilters();
+    if (v === "videos") drawLoading();
+    run(refresh);
+  };
+  const setWho = (id) => { libState.who = id; drawFilters(); run(refresh); };
+
+  // ---- select mode: pick, then say who can see them --------------------------------------------------------------
+  const startSelect = () => { Object.assign(libSel, { on: true, kind: libState.view === "videos" ? "videos" : "channels", allKey: "" }); libSel.sees.clear(); drawBody(); };
+  const stopSelect = () => { Object.assign(libSel, { on: false, allKey: "" }); libSel.sees.clear(); drawBody(); run(() => refresh({ reset: false, quiet: true })); };
+  const clearPicked = () => { libSel.sees.clear(); libSel.allKey = ""; drawBody(); };
+  const pick = (id, seesNow, el) => {
+    const on = !libSel.sees.has(id);
+    if (on) libSel.sees.set(id, seesNow); else { libSel.sees.delete(id); libSel.allKey = ""; }
+    el.classList.toggle("is-picked", on);
+    el.setAttribute("aria-pressed", String(on));
+    libSel.kind === "videos" ? drawHead(total, "video") : drawHead(shownChans().length, "channel");
+    drawBar();
+  };
+  // Every video or channel the filters match, not just the ones on this page.
+  const selectAll = (btn) => run(async () => {
+    const key = listKey();
+    if (libSel.kind === "channels") for (const c of shownChans()) libSel.sees.set(c.id, c.profile_ids);
+    else {
+      busy(btn);
+      let r;
+      try { r = await api(itemsUrl("&light=true")); } finally { busy(btn, false); }
+      if (key !== listKey() || !libSel.on) return;
+      for (const x of r.items) libSel.sees.set(x.id, x.profile_ids);
+      if (r.items.length < r.total) toast(`Selected the first ${r.items.length}. That is the most at one time.`);
+    }
+    libSel.allKey = key;
+    drawBody();
+  });
+  // One tap on a name gives everything picked to that boy, or takes it all away. The server does it in one go, so
+  // it is all or nothing, and hands back what was there for Undo.
+  const apply = async (p, give) => {
+    const ids = [...libSel.sees.keys()], kind = libSel.kind, noun = kind === "videos" ? "video" : "channel";
+    if (applying) return;
+    if (!ids.length) return toast(`Pick some ${noun}s first.`);
+    const named = kind === "videos" ? { item_ids: ids, container_ids: [] } : { item_ids: [], container_ids: ids };
+    const things = ids.length === 1 ? `this ${noun}` : libSel.allKey === listKey() ? `all ${ids.length}${kind === "channels" ? " channels" : ""}` : `these ${ids.length} ${noun}s`;
+    applying = true;
+    drawBar();
+    let res;
+    try {
+      res = await api("/assign/bulk", { method: "POST", body: { profile_id: p.id, on: give, ...named } });
+    } catch (e) {
+      return toast("Couldn't change them. Nothing was changed.", true);
+    } finally { applying = false; drawBar(); }
+    // The copies on this page, brought in step without asking again; the cards stay where they are.
+    const flip = (l) => (give ? [...new Set([...l, p.id])] : l.filter((x) => x !== p.id));
+    const picked = new Set(ids);
+    const old = { sees: new Map(libSel.sees), chans: kind === "channels" ? chans.filter((c) => picked.has(c.id)).map((c) => [c, c.profile_ids, c.seen_by]) : [] };
+    for (const id of ids) libSel.sees.set(id, flip(libSel.sees.get(id)));
+    for (const v of videos) if (kind === "videos" && picked.has(v.id)) v.profile_ids = flip(v.profile_ids);
+    for (const [c] of old.chans) { c.profile_ids = flip(c.profile_ids); c.seen_by = flip(c.seen_by); }
+    drawBody();
+    undoToast(give ? `${p.name} can now see ${things}.` : `${p.name} can't see ${things} now.`, async () => {
+      await api("/assign/restore", { method: "POST", body: { profile_id: p.id, ...named, before: res.before } });
+      if (libSel.on && libSel.kind === kind) for (const [id, was] of old.sees) if (libSel.sees.has(id)) libSel.sees.set(id, was);
+      for (const [c, mine, seen] of old.chans) { c.profile_ids = mine; c.seen_by = seen; }
+      toast("Put back as it was.");
+      await refresh({ reset: false, quiet: true });
+    });
+  };
+
+  // ---- drawing ---------------------------------------------------------------------------------------------------
+  const also = (too = true) => h("a", { class: "lib-also", href: "#find/" + encodeURIComponent(qText()) },
+    isLink(libState.q) ? "Read this link on YouTube →" : `Search YouTube and Plex for “${qText()}”${too ? " too" : ""} →`);
+  const emptyState = (title, line, ...acts) => h("div", { class: "empty-state" }, h("h2", { class: "h-display" }, title),
+    line ? h("p", { style: "margin:0" }, line) : null, acts);
+
+  // Nothing to show. While searching it says where the words do match: the other view, or under Everyone.
+  const empty = (kind, shown) => {
+    const q = qText(), w = libState.who, none = w === "none", name = whoName();
+    if (!searching()) return h("div", { class: "empty" }, kind === "videos"
+      ? (none ? "Every approved video is for someone." : w ? `No approved videos for ${name} yet.` : "No approved videos yet.")
+      : (none ? "Every channel is for someone." : w ? `Nothing for ${name} yet. Open a channel and choose who can see it.` : "No channels yet."));
+    const elsewhere = () => h("a", { class: "kt-btn kt-btn--primary", href: "#find/" + encodeURIComponent(q) }, "Search YouTube and Plex");
+    const other = kind === "videos" ? shown.length : total || 0;
+    if (other) {
+      const [noun, to] = kind === "videos" ? ["channel", "channels"] : ["video", "videos"];
+      const tail = none ? " nobody can see yet" : w ? ` for ${name}` : " in your library";
+      return emptyState(kind === "videos" ? "No video matches" : "No channel is called that",
+        `${plural(other, noun)}${tail} ${other === 1 ? "matches" : "match"} “${q}”.`,
+        h("button", { class: "kt-btn kt-btn--primary", type: "button", onclick: () => setView(to) }, other === 1 ? `Show the ${noun}` : `Show the ${other} ${noun}s`),
+        also(false));
+    }
+    const allChans = inLibrary.filter((c) => matchTitle(c.title)).length, allVideos = everyone || 0;
+    if (w && allChans + allVideos) {
+      const found = [allVideos ? plural(allVideos, "video") : null, allChans ? plural(allChans, "channel") : null].filter(Boolean).join(" and ");
+      return emptyState(none ? `Everything that matches “${q}” is for someone` : `Nothing for ${name} matches “${q}”`,
+        `${found} ${allChans + allVideos === 1 ? "matches" : "match"} under Everyone.`,
+        h("div", { class: "kt-row", style: "justify-content:center" },
+          h("button", { class: "kt-btn", type: "button", onclick: () => setWho(0) }, "Look under Everyone"), elsewhere()));
+    }
+    return emptyState(`Nothing in your library matches “${q}”`, "It may be on YouTube or in Plex.", elsewhere());
+  };
+
+  // The line above the list: how many, and the one action on them (Select, Select all, Clear).
+  const drawHead = (count, noun) => {
+    head.hidden = !count;
+    if (!count) return;
+    const q = qText(), btn = (label, onclick) => h("button", { class: "kt-btn kt-btn--sm", type: "button", onclick }, label);
+    let text, act;
+    if (!libSel.on) {
+      const tail = libState.who === "none" ? " nobody can see yet" : libState.who ? ` for ${whoName()}` : "";
+      text = h("span", {}, h("strong", {}, plural(count, noun)), tail, searching() ? ` ${count === 1 ? "matches" : "match"} “${q}”` : "");
+      act = btn("Select", startSelect);
+    } else if (libSel.allKey === listKey()) {
+      text = h("strong", {}, count === 1 ? "1 selected" : `All ${count} selected`);
+      act = btn("Clear", clearPicked);
+    } else {
+      text = h("strong", {}, `Tap ${noun}s to pick them`);
+      act = btn(count === 1 ? "Select it" : `Select all ${count}`, (e) => selectAll(e.currentTarget));
+    }
+    fill(head, h("div", { class: "lib-sum" }, text, act), q ? also() : null);
+  };
+
+  // The bar that stands in for the bottom bar while selecting: how many, Done, and a chip for each profile.
+  const drawBar = () => {
+    const on = libSel.on && box.isConnected;
+    document.body.classList.toggle("selecting", on);
+    bar.hidden = !on;
+    if (!on) return;
+    const n = libSel.sees.size, ofChans = libSel.kind === "channels";
+    fill(bar,
+      h("span", { class: "selbar__count", "aria-live": "polite" }, !n ? "Nothing selected yet" : ofChans ? `${plural(n, "channel")} selected` : `${n} selected`),
+      h("button", { class: "kt-btn kt-btn--sm selbar__done", type: "button", onclick: stopSelect }, "Done"),
+      h("div", { class: "selbar__who" }, h("span", { class: "kt-muted" }, n === 1 ? "Who can see it" : "Who can see them"), profiles.map((p) => {
+        let have = 0;
+        for (const s of libSel.sees.values()) if (s.includes(p.id)) have++;
+        const pressed = n && have === n ? "true" : have ? "mixed" : "false";
+        return h("button", { class: "kt-chip", type: "button", "aria-pressed": pressed, disabled: applying,
+          onclick: () => run(() => apply(p, pressed !== "true")) }, pressed === "mixed" ? `${p.name} · ${have} of ${n}` : p.name);
+      })));
+    document.body.style.setProperty("--selbar-h", `${bar.offsetHeight}px`);  // the page and the toast keep clear of it
+  };
+
+  const drawFilters = () => {
+    const chip = (id, name) => h("button", { class: "kt-chip", type: "button", "aria-pressed": libState.who === id ? "true" : "false", onclick: () => setWho(id) }, name);
+    fill(who, chip(0, "Everyone"), kids.map((p) => chip(p.id, p.name)), libState.view === "unwatched" ? null : chip("none", "Nobody yet"));
+    const s = searching();
+    const nwCount = nw ? unwatchedFor(nw, nwWho()).filter(nwMatch).length : 0;
+    // While searching, the two views say how many they hold, so the other one is never a blind tap.
+    const seg = (v, label, count, extra) => h("button", { type: "button", "aria-pressed": libState.view === v ? "true" : "false", onclick: () => setView(v) },
+      count == null ? label : `${label} ${count}`, extra);
+    fill(view, seg("channels", "Channels", s ? shownChans().length : null), seg("videos", "Videos", s && !pending ? total : null),
+      nw ? seg("unwatched", "Not watched lately", null, nwCount ? h("span", { class: "nw-count", "aria-label": `${nwCount} channels` }, String(nwCount)) : null) : null);
+  };
+
+  const drawLoading = () => {
+    if (!box.isConnected) return;
+    head.hidden = true;
+    fill(box, loadingLine(searching() ? `Looking in your library for “${qText()}”…` : "Getting your videos…"), skelGrid(4));
+  };
+
+  const drawBody = () => {
+    if (!box.isConnected) return;
+    const shown = shownChans(), sel = libSel.on;
+    if (failed) {
+      head.hidden = true;
+      fill(box, h("div", { class: "kt-banner kt-banner--warn" }, h("span", {}, "Couldn't read your library just now."),
+        h("button", { class: "kt-btn kt-btn--sm", type: "button", onclick: () => run(refresh) }, "Try again")));
+    } else if (libState.view === "unwatched") {
+      head.hidden = true;
+      const any = unwatchedFor(nw, nwWho()).some(nwMatch) || nw.empty.some(nwMatch);
+      fill(box, searching() && !any ? h("div", { class: "empty" }, `No channel on this list is called “${qText()}”.`)
+        : unwatchedView(nw, chans, nwWho(), draw, nwMatch));
+    } else if (libState.view === "videos") {
+      drawHead(videos.length ? total : 0, "video");
+      for (const it of videos) if (libSel.sees.has(it.id)) libSel.sees.set(it.id, it.profile_ids);  // the newest answer wins
+      fill(box, videos.length ? h("div", { class: "kt-grid" }, videos.map((it) => (sel
+        ? pickVideoCard(it, libSel.sees.has(it.id), (el) => pick(it.id, it.profile_ids, el)) : videoCard(it)))) : empty("videos", shown),
+        videos.length ? pager(libState.page, Math.ceil(total / PAGE), (n) => run(async () => { libState.page = n; await refresh({ reset: false }); box.scrollIntoView({ block: "start" }); })) : null);
+    } else if (!shown.length && pending) {
+      head.hidden = true;
+      fill(box, loadingLine(`Looking in your library for “${qText()}”…`));
+    } else {
+      drawHead(shown.length, "channel");
+      fill(box, shown.length ? h("div", { class: "chan-grid" }, shown.map((c) => (sel
+        ? pickChannelCard(c, libSel.sees.has(c.id), (el) => pick(c.id, c.profile_ids, el)) : channelCard(c)))) : empty("channels", shown));
+    }
+    drawBar();
+  };
+  const draw = () => { drawFilters(); drawBody(); };
 
   const addBtn = moreWays();
   if (!chans.length) {
@@ -532,12 +810,14 @@ async function viewLibrary() {
           h("a", { class: "kt-btn kt-btn--primary", href: "#import" }, "Import from YouTube Kids"),
           h("a", { class: "kt-btn", href: "#plex" }, "Browse Plex"))));
   }
-  screen(wordmark(), { action: addBtn, search: searchForm() },
+  screen(wordmark(), { action: addBtn, search: searchForm(libState.q, { onType }) },
     h("div", { class: "kt-row lib-filters" }, who, view),
+    head,
     box,
-    onlyWaiting ? h("a", { class: "kt-banner linkish", href: "#approve" }, h("span", {}, h("strong", {}, `${onlyWaiting} more channel${onlyWaiting > 1 ? "s have" : " has"} videos waiting for your yes. `), "Open Approve →")) : null);
-  if (libState.view === "videos") await loadVideos(true);
-  draw();
+    onlyWaiting ? h("a", { class: "kt-banner linkish", href: "#approve" }, h("span", {}, h("strong", {}, `${onlyWaiting} more channel${onlyWaiting > 1 ? "s have" : " has"} videos waiting for your yes. `), "Open Approve →")) : null,
+    bar);
+  drawFilters();
+  await refresh({ reset: false });
 }
 
 // ---- Search results: your library, Plex and YouTube together ------------------------------------------------------
@@ -574,17 +854,24 @@ async function viewFind(q) {
     return run(async () => drawListing(yt, await api("/look", { method: "POST", body: { url: q } }))).finally(() => { if (yt.querySelector(".loading-line")) fill(yt); });
   }
 
-  const ql = q.toLowerCase();
   // 1. Your library: straight away.
   run(async () => {
-    const [chans, items] = await Promise.all([api("/channels"), api("/items?limit=12&q=" + encodeURIComponent(q))]);
-    const hits = chans.filter((c) => c.title.toLowerCase().includes(ql));
+    const [chans, found, all] = await Promise.all([api("/channels"), api("/items?limit=12&total=true&q=" + encodeURIComponent(q)),
+      api("/items?approval=approved&limit=1&total=true&q=" + encodeURIComponent(q))]);
+    const items = found.items;
+    const words = searchWords(q);
+    const hits = chans.filter((c) => { const t = c.title.toLowerCase(); return words.every((w) => t.includes(w)); });
+    // More than fit here: the Library shows them all, narrowed to the same words, where they can be selected.
+    const more = all.total > items.filter((it) => it.approval === "approved").length
+      ? h("a", { class: "lib-also", href: "#library", onclick: () => Object.assign(libState, { q, view: "videos", who: 0, page: 1 }) },
+        `All ${all.total} approved videos that match, in the Library →`) : null;
     const state = (it) => (it.approval === "waiting" ? h("span", { class: "kt-tag kt-tag--warn" }, "Waiting in Approve")
       : it.approval === "hidden" ? h("span", { class: "kt-tag" }, "Hidden") : it.status !== "ready" ? h("span", { class: "kt-tag" }, "Downloading") : null);
     fill(lib, h("h2", { class: "kt-label" }, "In your library"),
       hits.length || items.length ? [
         hits.length ? h("div", { class: "chan-grid" }, hits.map(channelCard)) : null,
-        items.length ? h("div", { class: "vgrid" }, items.map((it) => videoRow(it, { onOpen: () => go(`video/${it.id}`), right: state(it) }))) : null]
+        items.length ? h("div", { class: "vgrid" }, items.map((it) => videoRow(it, { onOpen: () => go(`video/${it.id}`), right: state(it) }))) : null,
+        more]
         : h("div", { class: "kt-muted" }, "Nothing you already have matches."));
   });
   // 2. Plex: quick, and only if it is connected.
@@ -806,22 +1093,30 @@ async function viewSubscribe(url, subId) {
 
 // ---- Approve: videos waiting for a parent's yes (ADR 0037; was "Inbox") --------------------------------------------
 
-// Who can see one video. Names that come from its channel are shown on, and changed on the channel.
-function itemWhoChips(it) {
-  const fromChannel = new Set(it.channel_profile_ids);
-  const mine = new Set(it.item_profile_ids);
-  return h("div", { class: "kt-row" }, profiles.map((p) => {
-    const viaChannel = fromChannel.has(p.id);
-    return h("button", { class: "kt-chip", type: "button", "aria-pressed": viaChannel || mine.has(p.id) ? "true" : "false", disabled: viaChannel,
-      title: viaChannel ? "Set on the channel" : null,
-      onclick: (e) => run(async () => {
-        const on = !mine.has(p.id);
-        const btn = e.currentTarget;
-        await api("/assign", { method: "POST", body: { profile_id: p.id, item_id: it.id, on } });
-        on ? mine.add(p.id) : mine.delete(p.id);
-        btn.setAttribute("aria-pressed", String(on));
-      }) }, p.name);
-  }));
+// Who can see one video (ADR 0046). A name is on through the channel or for this video alone, and every name can be
+// tapped: taking a video from a boy who has its whole channel holds back just that one, and says so underneath.
+function itemWhoChips(it, onChange) {
+  const viaChannel = new Set(it.channel_profile_ids), byName = new Set(it.item_profile_ids), held = new Set(it.held_back_ids || []);
+  const sees = (id) => (byName.has(id) || viaChannel.has(id)) && !held.has(id);
+  const chips = h("div", { class: "kt-row" });
+  const notes = h("div", { class: "kt-stack", style: "gap:4px", hidden: true });
+  const draw = () => {
+    fill(chips, profiles.map((p) => h("button", { class: "kt-chip", type: "button", "aria-pressed": sees(p.id) ? "true" : "false", onclick: () => run(async () => {
+      const on = !sees(p.id);
+      await api("/assign/bulk", { method: "POST", body: { profile_id: p.id, item_ids: [it.id], container_ids: [], on } });
+      if (on) { held.delete(p.id); if (!viaChannel.has(p.id)) byName.add(p.id); }
+      else { byName.delete(p.id); if (viaChannel.has(p.id)) held.add(p.id); }
+      draw();
+      chips.children[profiles.indexOf(p)]?.focus();
+      if (onChange) onChange();
+    }) }, p.name)));
+    const back = profiles.filter((p) => held.has(p.id) && viaChannel.has(p.id));
+    notes.hidden = !back.length;
+    fill(notes, back.map((p) => h("p", { class: "kt-muted", style: "margin:0" },
+      `${p.name} has the rest of ${it.container_title}. This video is held back. Tap ${p.name} to give it back.`)));
+  };
+  draw();
+  return h("div", { class: "kt-stack", style: "gap:8px" }, chips, notes);
 }
 
 let approveKeys = null;
@@ -963,6 +1258,31 @@ async function viewChannel(id, tab = "library") {
   const shown = tab === "waiting" ? waiting : approved;
   const sub = d.subscription, local = c.source === "local";
   let pids = d.profile_ids;
+  // Videos held back from a boy who has the rest of the channel (ADR 0046): said here, with the way to end it.
+  let heldBack = d.held_back || [];
+  const heldBox = h("div", { class: "kt-stack", style: "gap:4px", hidden: true });
+  const drawHeld = () => {
+    const rows = heldBack.filter((x) => pids.includes(x.profile_id) && x.item_ids.length);
+    heldBox.hidden = !rows.length;
+    fill(heldBox, rows.map((x) => {
+      const n = x.item_ids.length, name = kidName(x.profile_id);
+      return h("div", { class: "kt-row", style: "gap:4px 8px" },
+        h("span", { class: "kt-muted" }, `${plural(n, "video")} here ${n === 1 ? "is" : "are"} held back from ${name}.`),
+        h("button", { class: "kt-btn kt-btn--quiet kt-btn--sm", type: "button", onclick: (e) => run(async () => {
+          busy(e.currentTarget);
+          const body = { profile_id: x.profile_id, item_ids: x.item_ids, container_ids: [] };
+          const res = await api("/assign/bulk", { method: "POST", body: { ...body, on: true } });
+          heldBack = heldBack.filter((y) => y !== x);
+          drawHeld();
+          undoToast(`${name} can see all of ${c.title} again.`, async () => {
+            await api("/assign/restore", { method: "POST", body: { ...body, before: res.before } });
+            heldBack = [...heldBack, x];
+            drawHeld();
+          });
+        }) }, n === 1 ? "Give it back" : "Give them back"));
+    }));
+  };
+  drawHeld();
   const tags = [
     !local ? h("span", { class: "kt-tag" }, "From Plex") : null,
     sub ? h("span", { class: "kt-tag kt-tag--ok" }, sub.mode === "new" ? "Subscribed: new videos come in" : "Subscribed") : null,
@@ -1012,7 +1332,14 @@ async function viewChannel(id, tab = "library") {
             });
           } }, sub ? "Unsubscribe and delete all" : "Delete channel and its videos") : null))),
     h("h2", { class: "kt-label" }, "Who can see this channel"),
-    profileChips(pids, (next) => run(async () => { pids = next; await api(`/channels/${id}`, { method: "PATCH", body: { profile_ids: next } }); toast(`${c.title}: ${next.length ? "for " + namesOf(next) : "nobody for now"}`); })),
+    profileChips(pids, (next) => run(async () => {
+      pids = next;
+      await api(`/channels/${id}`, { method: "PATCH", body: { profile_ids: next } });
+      heldBack = heldBack.filter((x) => next.includes(x.profile_id));  // taking the channel away ends his holds
+      drawHeld();
+      toast(`${c.title}: ${next.length ? "for " + namesOf(next) : "nobody for now"}`);
+    })),
+    heldBox,
     h("nav", { class: "kt-tabs", "aria-label": "Videos" },
       h("a", { href: `#channel/${id}`, "aria-current": tab === "library" ? "page" : null }, `Approved ${approved.length || ""}`.trim()),
       h("a", { href: `#channel/${id}/waiting`, "aria-current": tab === "waiting" ? "page" : null }, `Waiting ${waiting.length || ""}`.trim()),
@@ -1074,8 +1401,16 @@ function youtubeTab(id, pidsNow) {
 async function viewVideo(id) {
   const it = await api(`/items/${id}/detail`);
   const prev = h("div");
-  const fromChannel = new Set(it.channel_profile_ids);
-  const whoChips = itemWhoChips(it);
+  // "Why some can't see it" is asked again after a name is tapped, so it never argues with the chips above it.
+  const whyBox = h("div", { class: "kt-stack", hidden: true });
+  const drawWhy = (why) => {
+    const blocked = Object.entries(why).filter(([, steps]) => steps.some((s) => !s.ok));
+    whyBox.hidden = !blocked.length;
+    fill(whyBox, blocked.length ? [h("h2", { class: "kt-label" }, "Why some can't see it"),
+      h("div", { class: "kt-list" }, blocked.map(([name, steps]) => row(name, null, steps.filter((s) => !s.ok).map((s) => s.reason).join(" "))))] : null);
+  };
+  drawWhy(it.why);
+  const whoChips = itemWhoChips(it, () => api(`/items/${id}/detail`).then((d) => drawWhy(d.why)).catch(() => {}));
   const tagInput = h("input", { class: "kt-input inline-input", placeholder: "add a tag", "aria-label": "Add a tag" });
   const segRows = it.segments.map((s) => row(`${mins(s.start_s) || "0:00"} to ${mins(s.end_s)}`, h("button", { class: "kt-btn kt-btn--danger", type: "button", onclick: () => run(async () => {
     await api(`/segments/${s.id}`, { method: "DELETE" });
@@ -1085,7 +1420,6 @@ async function viewVideo(id) {
   const segTo = h("input", { class: "kt-input inline-input", placeholder: "to 2:05", "aria-label": "Skip to" });
   const toSec = (t) => t.split(":").reduce((a, b) => a * 60 + (+b || 0), 0);
   const skipped = it.segments.reduce((a, s) => a + (s.end_s - s.start_s), 0);
-  const blocked = Object.entries(it.why).filter(([, steps]) => steps.some((s) => !s.ok));
   screen("Video", { back: "library", action: it.source === "local" && it.external_id ? h("button", { class: "kt-btn kt-btn--quiet", type: "button", onclick: () => fill(prev, preview(it.external_id)) }, "Preview") : null },
     prev,
     h("div", { class: "kt-video kt-video--big" },
@@ -1107,7 +1441,6 @@ async function viewVideo(id) {
         it.approval === "hidden" ? "Hidden from the boys" : "Hide from the boys")),
     h("h2", { class: "kt-label" }, "Who can see it"),
     whoChips,
-    fromChannel.size ? h("p", { class: "kt-muted", style: "margin:0" }, "Greyed names come from the channel. Change them on the channel.") : null,
     h("h2", { class: "kt-label" }, "Tags"),
     h("div", { class: "kt-row" },
       it.tags.map((t) => h("button", { class: "kt-chip", type: "button", title: "Remove", onclick: () => run(async () => {
@@ -1126,8 +1459,7 @@ async function viewVideo(id) {
         viewVideo(id);
       }) }, "Skip"))),
     skipped ? h("p", { class: "kt-muted", style: "margin:0" }, `Plays as ${mins(it.duration_s - skipped)}.`) : null,
-    blocked.length ? [h("h2", { class: "kt-label" }, "Why some can't see it"),
-      h("div", { class: "kt-list" }, blocked.map(([name, steps]) => row(name, null, steps.filter((s) => !s.ok).map((s) => s.reason).join(" "))))] : null,
+    whyBox,
     h("div", { class: "kt-row" },
       h("button", { class: "kt-btn kt-btn--danger", type: "button", onclick: (e) => {
         const b = e.currentTarget;

@@ -378,3 +378,58 @@ textarea.kt-input { min-height: 140px; padding: var(--space-3); resize: vertical
 .sub-thumb { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--radius-sm); }
 .sub-thumb .kt-thumb { width: 100%; border-radius: var(--radius-sm); }
 .sub-thumb:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* ==== Library: search in place, select many, say who can see them (ADR 0046) ====================================== */
+
+/* The line above the list: what is shown, and the one action on it (Select, Select all, Clear). */
+.lib-head { display: flex; flex-direction: column; gap: 2px; }
+.lib-sum { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; }
+.lib-sum strong { font-weight: 700; }
+.lib-also { color: var(--brand); font-weight: 700; text-decoration: none; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.lib-also:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+
+/* A chip for "some of them": neither on nor off. */
+.kt-chip[aria-pressed="mixed"] { background: var(--brand-soft); border-color: var(--brand); color: var(--ink); }
+.kt-chip[aria-pressed="mixed"]::before { content: "–"; margin-right: 6px; font-weight: 800; }
+
+/* A card you pick instead of open: a round mark on the picture, a ring when picked. */
+.pickable { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; border-radius: var(--radius-md); }
+.pickable:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; }
+.pick { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #ffffff; background: rgb(0 0 0 / .4); display: flex; align-items: center; justify-content: center; }
+.pick svg { width: 16px; height: 16px; fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.is-picked .pick { background: var(--brand); border-color: var(--brand); }
+.is-picked .pick svg { visibility: visible; stroke: var(--on-brand); }
+.is-picked .kt-thumb, .is-picked .chan-card__pic { outline: 3px solid var(--brand); outline-offset: 2px; }
+.chan-card.pickable { text-align: center; position: relative; }
+.chan-card .pick { left: calc(50% - 44px); top: 0; z-index: 1; }
+
+/* The bar that takes the place of the bottom bar while you are selecting. */
+.selbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; background: var(--surface-200); border-top: 1px solid var(--line);
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); box-shadow: 0 -6px 20px rgb(0 0 0 / .12); }
+.selbar__count { font-weight: 700; font-size: 16px; line-height: 22px; }
+.selbar__who { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-2); }
+.selbar__who > .kt-muted { flex-basis: 100%; }
+@media (min-width: 680px) { .selbar { left: 50%; right: auto; transform: translateX(-50%); width: 640px; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; } }
+body.selecting .kt-nav, body.selecting .scrob { display: none; }
+body.selecting .content { padding-bottom: calc(var(--selbar-h, 140px) + 24px); }
+body.selecting .toast { bottom: calc(var(--selbar-h, 140px) + 12px); }
+.toast--bad { background: var(--bad); color: var(--surface-200); }
+.toast { width: max-content; }  /* as wide as its words, up to the 90vw it already had: a short line no longer wraps in a narrow pill */
+
+@media (min-width: 900px) {
+  /* A computer: the summary, the link to the wider search and the button share one line; the bar floats under the list. */
+  .lib-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-4); }
+  .lib-sum { display: contents; }
+  .lib-sum > .kt-btn { order: 3; }
+  .lib-also { order: 2; }
+  .chan-card .pick { left: calc(50% - 56px); }
+  .selbar { left: 232px; right: 0; bottom: 16px; transform: none; margin: 0 auto; width: min(1208px, calc(100vw - 264px)); display: flex; flex-direction: row;
+    gap: var(--space-4); padding: 10px var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
+  .selbar__who { flex: 1; min-width: 0; }
+  .selbar__who > .kt-muted { flex-basis: auto; }
+  .selbar__done { order: 3; }
+  body.selecting .kt-nav { display: flex; }
+  body.selecting .scrob { display: flex; }
+  body.selecting .toast { bottom: calc(var(--selbar-h, 60px) + 32px); }
+}

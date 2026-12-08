@@ -1,7 +1,7 @@
 """The one visibility pipeline (ADR 0022).
 
 Every list sent to a TV and every play request goes through here. Steps run in a fixed order:
-ready, approved, assigned, open (limits and closed hours), fits (time-fit, ADR 0012). Later optional rules are
+ready, approved, assigned, held back (ADR 0046), rested, open (limits and closed hours), fits (time-fit, ADR 0012). Later optional rules are
 added to STEPS, never around it.
 
 A step is a SQL condition on the alias `i` (items) with named parameters. Keeping steps as SQL lets one query answer
@@ -40,6 +40,11 @@ STEPS: tuple[Step, ...] = (
         "AND (a.item_id = i.id OR a.container_id = i.container_id))",
     ),
     Step(
+        "held_back",
+        "It is held back from this profile; the rest of its channel is not.",
+        "NOT EXISTS (SELECT 1 FROM held_back hb WHERE hb.profile_id = :profile_id AND hb.item_id = i.id)",
+    ),
+    Step(
         "rested",
         "Its channel is resting.",
         "NOT EXISTS (SELECT 1 FROM containers rc WHERE rc.id = i.container_id AND rc.rested_until IS NOT NULL "
@@ -48,6 +53,18 @@ STEPS: tuple[Step, ...] = (
     Step("open", "The app is closed for this profile right now.", ":open = 1"),
     Step("fits", "It would not finish in the time left.", f"{REMAINING_SQL} <= :fit_s"),
 )
+
+
+def sees(profile: str) -> str:
+    """SQL for "item `i` is for this profile": his by name or through its channel, and not held back from him
+    (ADR 0046). The same two steps as above, for the parents' lists, where the profile is a column (`p.id`) and
+    not the one the TV asked for."""
+    return (
+        f"(EXISTS (SELECT 1 FROM assignments a WHERE a.profile_id = {profile} "
+        "AND (a.item_id = i.id OR a.container_id = i.container_id)) "
+        f"AND NOT EXISTS (SELECT 1 FROM held_back hb WHERE hb.profile_id = {profile} AND hb.item_id = i.id))"
+    )
+
 
 # Columns a TV may receive. file_path, thumb_path and media_key are deliberately absent (ADR 0017, guard test).
 PUBLIC_COLUMNS = "i.id, i.container_id, i.source, i.kind, i.title, i.duration_s, i.upload_date, i.added_at"

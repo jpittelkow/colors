@@ -57,6 +57,7 @@ Idea ids refer to [`../ideas.md`](../ideas.md).
 | [0043](0043-trust-home-assistants-login.md) | Trust Home Assistant's login for the parents' page | Accepted | |
 | [0044](0044-a-screen-between-videos.md) | A screen between videos: watch again, up next in 5, more below | Accepted | |
 | [0045](0045-one-design-system-per-screen.md) | One design system for each kind of screen | Accepted | |
+| [0046](0046-library-search-and-many-at-once.md) | The Library: search in place, change many at once, hold back one video | Accepted | Amends 0010 |
 
 ## Not decided yet
 

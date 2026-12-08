@@ -61,3 +61,20 @@ each call was billed about 1,000: Claude Haiku on OpenRouter thinks first, unsee
 the call's limit the answer was empty. Every call now asks for no thinking (`"reasoning": {"enabled": false}`):
 about 80 tokens, a third cheaper, the same kind of row. A model that refuses the switch is asked again without it.
 An empty answer cut off at the limit counts as an answer gone wrong, so "Picked for you" asks once more.
+
+## Revision 2026-12-07: older videos from his channels can be picked
+
+The model saw only the 150 newest videos a boy can see. Once the library grew past that, the older videos of the
+channels he plays most could never reach "Picked for you", and after a big import the row leaned on whatever came in
+last. While all of his videos fit in 150 nothing changes. Past that, the 150 are a mix, chosen afresh at each build:
+
+- up to 15 he has started more than once in the last 60 days;
+- about 70 he hasn't watched from his 6 most played channels (last 60 days, or what he has watched at all when
+  nothing is recent), shared in proportion to his plays, at least 5 each, any age, a new random sample each time;
+- the 35 newest;
+- the rest a random sample of everything else, for variety.
+
+The list is shuffled so no part sits at the top. The model is also told his most played channels with their play
+counts, and "played N times lately" beside a favourite. Still only titles, channel names and counts (privacy, above),
+and still only videos that passed every rule: a video held back from him (ADR 0046) is never offered. Lives in
+`server/app/ai/picks.py`; tests in `server/tests/test_picks_candidates.py`.

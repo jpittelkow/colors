@@ -127,13 +127,21 @@ others. Its own rotation and rests stay in charge.
   characters. The pool can be switched off or forgotten there. `KIDTUBE_POOL_PROXY`, `KIDTUBE_POOL_API`,
   `KIDTUBE_POOL_APP` and `KIDTUBE_POOL_KEY` can fill it in on a first start; after that, only the page changes it.
 - **The pool takes its turn after the other routes.** Its route is named `pool`.
-- **One YouTube call over the pool is one job.** The proxy username is `<app>.job-<id>.for-youtube`, so every request
+- **One download over the pool is one job.** The proxy username is `<app>.job-<id>.for-youtube`, so every request
   of a download leaves by one exit and one address. YouTube's video addresses are tied to the address that asked
   for them, so a new exit per request would break downloads. The PO token plugin hands the helper the same proxy
   address, so the helper's requests use the same exit. That fixes the "not done" above, for this route only.
+- **A search, a look at a link or a channel and a cookies check are not jobs** (changed 2026-12-08; they were, and
+  ended their job with no report). Their username is `<app>.rotate.for-youtube`: the pool chooses an exit for each
+  connection, never an address resting for YouTube. The pool's `youtube` site lets an address start one job every
+  two minutes, to space out downloads, and every lookup counted as a start. Adding a video is two lookups (the
+  video, then its channel's picture), so with nine exits a parent could add four videos before the pool answered
+  503. colors then left the pool alone for a minute, and every add in that minute failed with "The download pool
+  has no exit free just now". A look at a video makes two connections (the page, a stream manifest) and they may
+  leave by two exits; it reads the same facts.
 - **After a download colors reports** "fine", or "refused" with YouTube's words. A refusal makes the pool rest that one
   address for YouTube. colors does **not** rest the pool route as it rests a tunnel: its other exits go on, and its
-  turn comes round again. A search, a look at a channel or a cookies check ends its job with no report.
+  turn comes round again.
   If every other route is resting when YouTube refuses an address of the pool's, colors asks the pool again and stays
   on it while it has an exit free for YouTube; only when it has none is it a break (added 2026-12-07, after a break
   was called with eight exits free).

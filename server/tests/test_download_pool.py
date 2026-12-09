@@ -64,7 +64,10 @@ def fake_youtubedl(monkeypatch, behave):
 
     mod = types.ModuleType("yt_dlp")
     mod.YoutubeDL = YDL
+    mod.utils = types.ModuleType("yt_dlp.utils")
+    mod.utils.DownloadError = type("DownloadError", (Exception,), {})
     monkeypatch.setitem(sys.modules, "yt_dlp", mod)
+    monkeypatch.setitem(sys.modules, "yt_dlp.utils", mod.utils)
     return seen
 
 
@@ -73,6 +76,7 @@ def test_the_proxy_address_carries_the_app_a_job_and_youtube():
     job = pool.new_job()
     assert re.fullmatch(r"[a-z0-9]{16}", job)  # the pool refuses hyphens in a job id
     assert p.proxy_url(job) == f"http://colors.job-{job}.for-youtube:k%2Fy%2Bz@10.0.0.5:3128"
+    assert p.proxy_url() == "http://colors.rotate.for-youtube:k%2Fy%2Bz@10.0.0.5:3128"  # a lookup: no job
     assert p.scrub("could not reach http://colors.job-x:k%2Fy%2Bz@10.0.0.5:3128 (k/y+z)") == \
         "could not reach http://colors.job-x:…@10.0.0.5:3128 (…)"
 
@@ -97,6 +101,39 @@ def test_a_download_over_the_pool_is_one_job_and_says_fine(yt, monkeypatch):
     job = re.search(r"colors\.job-([a-z0-9]+)\.for-youtube:", proxy).group(1)
     assert "source_address" not in seen[0]
     assert ("report", job, "fine", "") in p.calls
+
+
+def test_a_lookup_over_the_pool_is_not_a_job(yt, monkeypatch):
+    """2026-12-08: a parent could add four videos, then "the download pool has no exit free". The pool lets an
+    address start one YouTube job every two minutes; every add was two jobs (the video, its channel's picture), so
+    nine exits were used up and the pool refused the next. Lookups ask for "rotate", which that limit leaves alone."""
+    y, p = yt
+    y.address = "pool"
+    seen = fake_youtubedl(monkeypatch, lambda opts: {"id": "v", "title": "V", "entries": []})
+    y.search("trains")
+    y.look("https://www.youtube.com/watch?v=v", limit=1)
+    y.channel_avatar("UCabc")
+    y.check_cookies(y.library_dir / "cookies.txt")
+    assert len(seen) == 4
+    for opts in seen:
+        assert opts["proxy"] == f"http://colors.rotate.for-youtube:{KEY}@10.0.0.5:3128"
+        assert "source_address" not in opts
+    assert [c for c in p.calls if c[0] != "status"] == []  # no job, so nothing to end or report
+
+
+def test_a_lookup_the_pool_cannot_take_says_so_without_the_key(yt, monkeypatch):
+    y, p = yt
+    for name in ("ipv4", "ipv6", "miami"):
+        y._refused[name] = ytdlp.time.time()
+    y.address = "pool"
+
+    def busy(opts):
+        raise RuntimeError(f"Unable to connect to proxy {opts['proxy']}: Tunnel connection failed: 503")
+
+    fake_youtubedl(monkeypatch, busy)
+    with pytest.raises(pool.RouteTrouble) as got:
+        y.look("https://www.youtube.com/watch?v=v", limit=1)
+    assert KEY not in str(got.value) and y.address == "pool"
 
 
 def test_a_refusal_over_the_pool_is_reported_and_does_not_rest_the_whole_pool(yt, monkeypatch):

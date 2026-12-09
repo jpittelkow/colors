@@ -199,18 +199,18 @@ class YtDlp:
             self.address = moved
         return moved
 
-    def _pool_job(self) -> str | None:
-        """The pool job for one YouTube call, or None when this call does not go over the pool. When the pool is the
-        route in use but has nothing free, the call takes the next route instead."""
+    def _over_the_pool(self) -> bool:
+        """Does this YouTube call go over the pool? When the pool is the route in use but has nothing free, the call
+        takes the next route instead."""
         if self.address != pool.ROUTE:
-            return None
+            return False
         if self.pool.pool and self.pool.usable():
-            return pool.new_job()
+            return True
         moved = self._next(time.time())
         if not moved:  # every other route is one YouTube refused lately: wait for the pool, never send over those
             raise pool.RouteTrouble("The download pool has no exit free just now, and the other routes are resting")
         self.address = moved
-        return None
+        return False
 
     def _pool_trouble(self, exc: Exception) -> pool.RouteTrouble | None:
         """A call over the pool failed at the pool's proxy (nothing free, the job's exit went away, a wrong key):
@@ -231,10 +231,10 @@ class YtDlp:
     def _scrub(self, text: str) -> str:
         return self.pool.pool.scrub(text) if self.pool.pool else text
 
-    def _failed(self, job: str | None, exc: Exception) -> Exception | None:
+    def _failed(self, over: bool, exc: Exception) -> Exception | None:
         """What to raise instead of exc for a call over the pool: RouteTrouble, or the same error without the key in
         its text. None: raise exc as it is."""
-        if not job:
+        if not over:
             return None
         trouble = self._pool_trouble(exc)
         if trouble:
@@ -247,18 +247,19 @@ class YtDlp:
         except Exception:
             return RuntimeError(clean)
 
-    def _over_pool(self, job: str | None, fn: Callable[[], object]):
-        """Run one YouTube call that is not a download; over the pool, end its job after."""
+    def _lookup(self, run: Callable[[dict], object], **extra):
+        """One YouTube call that is not a download: a search, a look at a link, a cookies check. `run` gets the
+        yt-dlp options. Over the pool it is not a job. The pool lets each address start a job for YouTube only every
+        so often, which is right for downloads; as jobs, four adds in a row (a look at the video and one for its
+        channel's picture each) used up nine exits and the pool refused the fifth (2026-12-08)."""
+        over = self._over_the_pool()
         try:
-            return fn()
+            return run(self._opts(over, **extra))
         except Exception as exc:
-            other = self._failed(job, exc)
+            other = self._failed(over, exc)
             if other is not None:
                 raise other from None
             raise
-        finally:
-            if job and self.pool.pool:
-                self.pool.pool.end(job)
 
     def next_route(self, now: float | None = None) -> str | None:
         """A download worked: the next one leaves by the next route, so no single address carries the whole queue.
@@ -268,7 +269,9 @@ class YtDlp:
             self.address = moved
         return self.address
 
-    def _opts(self, job: str | None = None, **extra) -> dict:
+    def _opts(self, over: bool = False, job: str | None = None, **extra) -> dict:
+        """yt-dlp's options for one call. `over`: it goes over the pool, as the job named or, without one, by
+        whichever exit the pool chooses for each connection."""
         # YouTube needs a JavaScript runtime to solve its player challenges; without one many videos
         # come back as "not available". deno is yt-dlp's default; node is what dev machines usually have.
         opts = {"quiet": True, "no_warnings": True, "noprogress": True, "js_runtimes": {"deno": {}, "node": {}}}
@@ -276,9 +279,9 @@ class YtDlp:
             opts["cookiefile"] = str(self.cookies_file)
         if self.ffmpeg_dir:
             opts["ffmpeg_location"] = self.ffmpeg_dir
-        if job and self.pool.pool:
-            # Over the pool: one job, one exit, for every request of this call. The PO token plugin hands the
-            # helper this same proxy address, so the helper's requests leave by the same exit too.
+        if over and self.pool.pool:
+            # Over the pool. A download is one job: one exit for every request of the call. The PO token plugin
+            # hands the helper this same proxy address, so the helper's requests leave by the same exit too.
             opts["proxy"] = self.pool.pool.proxy_url(job)
         else:
             source = self.routes.get(self.address or "")
@@ -298,11 +301,7 @@ class YtDlp:
         import yt_dlp
         from yt_dlp.utils import DownloadError
 
-        job = self._pool_job()
-        opts = self._opts(job, extract_flat=True, playlistend=1, cookiefile=str(path), socket_timeout=10,
-                          retries=1, extractor_retries=1)
-
-        def check() -> bool:
+        def check(opts: dict) -> bool:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 try:
                     ydl.extract_info("https://www.youtube.com/feed/subscriptions", download=False)
@@ -313,30 +312,27 @@ class YtDlp:
                     raise
             return True
 
-        return self._over_pool(job, check)
+        return self._lookup(check, extract_flat=True, playlistend=1, cookiefile=str(path), socket_timeout=10,
+                            retries=1, extractor_retries=1)
 
     def search(self, query: str, count: int = 15) -> list[VideoInfo]:
         import yt_dlp
 
-        job = self._pool_job()
-
-        def run() -> dict:
-            with yt_dlp.YoutubeDL(self._opts(job, extract_flat=True)) as ydl:
+        def run(opts: dict) -> dict:
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(f"ytsearch{count}:{query}", download=False)
 
-        res = self._over_pool(job, run)
+        res = self._lookup(run, extract_flat=True)
         return [_video(e) for e in (res.get("entries") or []) if e]
 
     def look(self, url: str, limit: int = 200) -> Listing:
         import yt_dlp
 
-        job = self._pool_job()
-
-        def run() -> dict:
-            with yt_dlp.YoutubeDL(self._opts(job, extract_flat="in_playlist", playlistend=limit)) as ydl:
+        def run(opts: dict) -> dict:
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=False)
 
-        res = self._over_pool(job, run)
+        res = self._lookup(run, extract_flat="in_playlist", playlistend=limit)
         if res.get("_type") in ("playlist", "multi_video"):
             videos = []
             for e in res.get("entries") or []:
@@ -386,9 +382,9 @@ class YtDlp:
                 name = d.get("postprocessor") or ""
                 on_progress({"phase": "Joining picture and sound" if name == "Merger" else "Finishing", "fraction": None})
 
-        job = self._pool_job()
+        job = pool.new_job() if self._over_the_pool() else None
         opts = self._opts(
-            job,
+            bool(job), job,
             format=FORMAT,
             merge_output_format="mp4",
             outtmpl=str(self.library_dir / OUT_TEMPLATE),
@@ -412,7 +408,7 @@ class YtDlp:
                     self.pool.pool.report(job, "refused", self._scrub(str(exc))[:300])
                 else:
                     self.pool.pool.end(job)
-            other = self._failed(job, exc)
+            other = self._failed(bool(job), exc)
             if other is not None:
                 raise other from None
             raise

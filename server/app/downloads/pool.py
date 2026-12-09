@@ -1,12 +1,17 @@
 """A shared pool of VPN exits as one more download route (ADR 0004, revision 2026-12-07).
 
 The pool is an HTTP proxy that reads what it should do from the proxy username, and takes a report of how a job went
-on a small API. Each YouTube call made over the pool is one job: everything in it, the PO token helper's requests
+on a small API. Each download made over the pool is one job: everything in it, the PO token helper's requests
 included, leaves by one exit and one address. After a download colors says whether YouTube took it ("fine") or
 refused it ("refused"), so the pool rests that one address for YouTube and the others go on.
 
-Username: <app>.job-<id>.for-youtube  ·  password: the app's key  ·  API: <page>/api/v1 with the key as bearer token.
-The key is kept in the database (Settings › Download pool) and never sent back to the page in full.
+A search, a look at a link and a cookies check are not jobs. The pool allows one job start per address every so
+often for YouTube, to space out downloads; as jobs, a handful of lookups used that up for every exit and the pool
+then refused the next one. They ask for "rotate": the pool chooses an exit for each connection.
+
+Username: <app>.job-<id>.for-youtube, or <app>.rotate.for-youtube  ·  password: the app's key  ·  API: <page>/api/v1
+with the key as bearer token. The key is kept in the database (Settings › Download pool) and never sent back to the
+page in full.
 """
 from __future__ import annotations
 
@@ -74,8 +79,11 @@ class Pool:
     app: str
     key: str
 
-    def proxy_url(self, job: str) -> str:
-        user = f"{self.app}.job-{job}.for-{SITE}"
+    def proxy_url(self, job: str | None = None) -> str:
+        """The proxy address for one YouTube call. With a job, all of it leaves by one exit and one address (a
+        download). Without one, the pool chooses an exit for each connection (a lookup): never an address resting
+        for YouTube, and not counted in the pool's limits on job starts."""
+        user = f"{self.app}.{'job-' + job if job else 'rotate'}.for-{SITE}"
         return f"http://{user}:{urllib.parse.quote(self.key, safe='')}@{self.proxy}"
 
     def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 5.0) -> dict:

@@ -10,6 +10,7 @@ that works again ends the streak. The break shows on the parents' page (activity
 """
 from __future__ import annotations
 
+import json
 import random
 import time
 
@@ -33,6 +34,7 @@ BETWEEN_S: tuple[float, float] = (WAIT_DEFAULT_S * (1 - SPREAD), WAIT_DEFAULT_S 
 
 UNTIL, COUNT, AT = "yt_blocked_until", "yt_block_count", "yt_block_at"
 ADDRESS = "yt_address"  # the route in use ("ipv4", "ipv6" or one from KIDTUBE_ROUTES), kept over a restart
+REFUSED = "yt_refused"  # when YouTube last refused each route, as JSON ({"ipv4": 1796774826.9}), kept over a restart
 
 
 def wait_s(db: Database | None) -> int:
@@ -53,6 +55,25 @@ def gap(db: Database | None = None) -> float:
 def is_block(error: object) -> bool:
     e = str(error).lower()
     return any(m in e for m in BLOCK_MARKERS)
+
+
+def keep_refused(db: Database, downloader) -> None:
+    """Write down when YouTube refused each route, so a restart goes on resting them. They were only in memory until
+    2026-12-08: a deploy 40 minutes after YouTube refused the home line sent the next downloads over it again."""
+    refused = getattr(downloader, "refused", None)
+    if refused:
+        db.set_setting(REFUSED, json.dumps(refused()))
+
+
+def resume(db: Database, downloader) -> None:
+    """At startup: the routes YouTube refused before the restart go on resting, and downloads go on with the route
+    used last."""
+    try:
+        refused = json.loads(db.get_setting(REFUSED) or "{}")
+    except ValueError:
+        refused = {}
+    downloader.use_refused(refused if isinstance(refused, dict) else {})
+    downloader.use_address(db.get_setting(ADDRESS))
 
 
 def blocked_until(db: Database, now: float | None = None) -> float:

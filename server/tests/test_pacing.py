@@ -127,6 +127,57 @@ def test_downloads_take_turns_over_the_routes_and_skip_a_refused_one(env, monkey
     assert yt._opts()["source_address"] == "172.31.204.1"
 
 
+def test_a_restart_goes_on_resting_the_routes_youtube_refused(env, monkeypatch, tmp_path):
+    """2026-12-08: a deploy restarted colors 40 minutes after YouTube refused the home line and IPv6. The rests were
+    only in memory, so the next downloads went out over both again and both were refused again."""
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: True)
+    yt = ytdlp.YtDlp(tmp_path, routes="miami=172.31.204.1")
+    env.fake.switch_address, env.fake.next_route, env.fake.refused = yt.switch_address, yt.next_route, yt.refused
+    real, calls = env.fake.download, []
+
+    def download(url, on_progress=lambda p: None):
+        calls.append(yt.address)
+        if yt.address != "miami":
+            raise RuntimeError(BOT)
+        return real(url, on_progress)
+
+    env.fake.download = download
+    add(env, "a")
+    env.run_jobs()
+    assert calls == [None, "ipv6", "miami"]
+
+    after = ytdlp.YtDlp(tmp_path, routes="miami=172.31.204.1")  # the restart: nothing in memory
+    pacing.resume(env.db, after)
+    assert after.address == "miami" and set(after.refused()) == {"ipv4", "ipv6"}
+    assert after.next_route() == "miami"  # the turns stay off the two that rest
+    assert after.next_route(time.time() + ytdlp.REST_S + 60) == "ipv4"  # hours later they get another go
+
+
+def test_the_server_reads_them_when_it_starts(env, monkeypatch):
+    from app.main import create_app
+
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: True)
+    env.db.set_setting(pacing.REFUSED, '{"ipv4": %s}' % time.time())
+    env.db.set_setting(pacing.ADDRESS, "ipv6")
+    yt = create_app(env.cfg).state.downloader  # no stand-in: the downloader the server itself makes
+    assert yt.address == "ipv6" and set(yt.refused()) == {"ipv4"}
+
+
+def test_what_was_kept_about_refused_routes_is_read_with_care(env, monkeypatch, tmp_path):
+    monkeypatch.setattr(ytdlp, "has_route", lambda address: True)
+    now = time.time()
+    for kept in ("", "not json", "[1, 2]", '{"ipv4": "yesterday"}', '{"ipv4": %s}' % (now - ytdlp.REST_S - 5)):
+        env.db.set_setting(pacing.REFUSED, kept)
+        yt = ytdlp.YtDlp(tmp_path)
+        pacing.resume(env.db, yt)
+        assert yt.refused() == {}, kept  # nothing usable, or a rest that is over
+    env.db.set_setting(pacing.REFUSED, '{"ipv6": %s}' % (now + 9e9))  # the clock was put back since
+    yt = ytdlp.YtDlp(tmp_path)
+    pacing.resume(env.db, yt)
+    assert yt.next_route() is None  # IPv6 rests, from now
+    assert yt.next_route(time.time() + ytdlp.REST_S + 60) == "ipv6"  # and for six hours, not for ever
+
+
 def test_one_route_means_no_turns(env, monkeypatch, tmp_path):
     monkeypatch.setattr(ytdlp, "has_route", lambda address: address == "0.0.0.0")
     yt = ytdlp.YtDlp(tmp_path, routes="sweden=172.31.203.1")  # a tunnel that is down

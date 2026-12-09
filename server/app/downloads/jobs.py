@@ -334,6 +334,7 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
         if pacing.is_block(exc):  # YouTube wants a break: not this video's fault, so no try is used up
             switch = getattr(downloader, "switch_address", None)
             moved = switch() if switch else None
+            pacing.keep_refused(db, downloader)  # a restart goes on resting the route YouTube just refused
             if moved:  # it refuses an address, not us: another route may be welcome, so no break yet
                 db.set_setting(pacing.ADDRESS, moved)
                 log.warning("YouTube refused this address (%s); going on over %s", str(exc)[:120], moved)

@@ -173,6 +173,18 @@ class YtDlp:
         """At startup: go on with the route used last, if this machine still has it."""
         self.address = name if name in self.routes and self._has(name) else None
 
+    def refused(self, now: float | None = None) -> dict[str, float]:
+        """The routes YouTube refused that are still resting, with when it refused each: what a restart must keep."""
+        now = time.time() if now is None else now
+        return {name: at for name, at in self._refused.items() if now - at < REST_S}
+
+    def use_refused(self, refused: dict, now: float | None = None) -> None:
+        """At startup: go on resting the routes YouTube refused before the restart."""
+        now = time.time() if now is None else now
+        for name, at in refused.items():
+            if isinstance(at, (int, float)) and now - at < REST_S:
+                self._refused[str(name)] = min(float(at), now)  # a time ahead of the clock rests from now
+
     def _next(self, now: float) -> str | None:
         """The next route after the one in use that this machine has and YouTube has not refused lately."""
         names = list(self.routes)

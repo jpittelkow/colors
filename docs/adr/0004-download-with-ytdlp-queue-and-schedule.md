@@ -108,6 +108,9 @@ refused that address too.
 - A refused route rests for 6 hours (it was 30 minutes) and the queue goes on over the others. Only when every route
   is resting does the queue take a break. A route whose tunnel is down, or whose address the machine lacks, is
   skipped.
+- The rests are kept in the database (the `yt_refused` setting: each route and when YouTube refused it) and read
+  when the server starts (added 2026-12-08). They were only in memory: a deploy 40 minutes after YouTube refused the
+  home line and IPv6 sent the next two downloads over both again, and both were refused again.
 - 2 to 4 minutes between downloads, in place of 45 to 90 seconds. A backlog of 400 takes about a day. New videos
   are a handful a day, so they do not wait.
 - Not done: PO tokens over a named route. The plugin hands the helper the address to send from, and the helper, on

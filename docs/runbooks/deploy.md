@@ -54,6 +54,8 @@ ssh <host> 'curl -s --interface 172.31.204.1 https://api.ipify.org'
 ```
 
 Which route is in use: the `yt_address` setting. The log says "going on over miami" when a refused one is left.
+Which routes are resting: the `yt_refused` setting, each with the time YouTube refused it. Both are kept over a
+restart, so a deploy does not send downloads back to a route YouTube has just refused.
 
 ## Update after a change
 

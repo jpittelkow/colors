@@ -69,7 +69,7 @@ def create_app(cfg: Config | None = None, downloader=None) -> FastAPI:
                            cfg.routes)
         pool.seed_from_env(db, dict(os.environ))  # first start only; Settings › Download pool after that
         downloader.set_pool(pool.load(db))
-        downloader.use_address(db.get_setting(pacing.ADDRESS))  # go on with the route used last
+        pacing.resume(db, downloader)  # go on with the route used last; the routes YouTube refused keep resting
     app.state.downloader = downloader
     app.state.cookies = Cookies(cfg.data_dir, db, downloader)  # the YouTube sign-in file (ADR 0004)
     app.state.pics = ChannelPics(db, app.state.downloader, cfg.data_dir)

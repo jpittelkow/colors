@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Pairing -> PairingScreen(nav)
                         Screen.Profiles -> ProfilesScreen(nav)
                         is Screen.Home -> HomeScreen(nav, sc.profile)
-                        is Screen.Channel -> ChannelScreen(nav, sc.profile, sc.containerId)
+                        is Screen.Channel -> ChannelScreen(nav, sc.profile, sc.containerId, sc.focusId, sc.known)
                         is Screen.Channels -> ChannelsScreen(nav, sc.profile)
                         is Screen.Search -> SearchScreen(nav, sc.profile, sc.voice, sc.query)
                         is Screen.Shelf -> ShelfScreen(nav, sc.profile, sc.kind)

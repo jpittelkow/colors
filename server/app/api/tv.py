@@ -113,6 +113,24 @@ def _profile(c, profile_id: int):
     return row
 
 
+def _channel_ids(c) -> dict[int, str]:
+    """Each channel's own id at its source: what its picture is filed under."""
+    return {r["id"]: r["external_id"] for r in c.execute("SELECT id, external_id FROM containers")}
+
+
+def _channel_out(request: Request, profile_id: int, cid: int, rows: list, ext: dict[int, str]) -> dict:
+    """A channel as the TV draws it (ADR 0047): name, picture, how much there is. `rows` are this profile's videos
+    in it, from the pipeline, so a channel with nothing for him is never named (ADR 0022)."""
+    has_pic = channel_pics.valid(ext.get(cid, "")) and request.app.state.pics.file(ext[cid]) is not None
+    return {
+        "id": cid, "title": rows[0]["container_title"], "count": len(rows),
+        "unwatched": sum(1 for r in rows if not r["watched"]),
+        # The channel's own picture when there is one, else its first video's.
+        "picture": f"{API}/channel-picture/{cid}?profile_id={profile_id}" if has_pic else f"{API}/thumb/{rows[0]['id']}?profile_id={profile_id}",
+        "round": has_pic,
+    }
+
+
 @router.get("/profiles")
 def profiles(request: Request, device_id: int = Depends(device)) -> list[dict]:
     with _db(request).conn() as c:
@@ -137,15 +155,19 @@ def stamp(profile_id: int, request: Request, device_id: int = Depends(device)) -
     return {"stamp": hashlib.sha1(raw.encode()).hexdigest()[:12]}
 
 
+HOME_MOST = 500  # Home is built from this many of the newest videos
+
+
 @router.get("/home")
 def home(profile_id: int, request: Request, device_id: int = Depends(device)) -> dict:
     """The home screen as ordered rows (ADR 0013), already filtered by limits and time-fit (ADR 0012)."""
     with _db(request).conn() as c:
         profile = _profile(c, profile_id)
         ctx = clock.context(c, profile_id)
-        everything = pipeline.visible_items(c, profile_id, ctx=ctx, order="new", limit=500)
+        everything = pipeline.visible_items(c, profile_id, ctx=ctx, order="new", limit=HOME_MOST)
         # Only ever a reordering of `everything`, which already passed every step (ADR 0034).
         picked = picks.row(c, _db(request), profile_id, everything)
+        ext = _channel_ids(c)
     if ctx.lastone_item is not None:
         # The last one is chosen: it is the only thing left to watch.
         last = _only_lastone(ctx, everything)
@@ -163,11 +185,16 @@ def home(profile_id: int, request: Request, device_id: int = Depends(device)) ->
     for r in everything:
         by_container.setdefault(r["container_id"], []).append(r)
     for cid, items in sorted(by_container.items(), key=lambda kv: kv[1][0]["container_title"].lower()):
+        channel = _channel_out(request, profile_id, cid, items, ext)
+        if len(everything) >= HOME_MOST:
+            channel["count"] = None  # Home only looked at the newest: the channel may hold more than were counted
         rows.append(
             {
                 "id": f"container-{cid}",
                 "title": items[0]["container_title"],
                 "container_id": cid,
+                # The row's label carries the channel's picture, and the row ends with the channel itself (ADR 0047).
+                "channel": channel,
                 "cards": [_card(r, profile_id) for r in items[:30]],
             }
         )
@@ -182,9 +209,13 @@ def container(container_id: int, profile_id: int, request: Request, device_id: i
         _profile(c, profile_id)
         items = _only_lastone(clock.context(c, profile_id),
                               pipeline.visible_items(c, profile_id, container_id=container_id, order="upload"))
+        ext = _channel_ids(c)
     if not items:
+        # Also the answer for a channel he may not see: the TV then shows no name at all (ADR 0047).
         raise HTTPException(404, "Nothing to show here.")
-    return {"id": container_id, "title": items[0]["container_title"], "cards": [_card(r, profile_id) for r in items]}
+    channel = _channel_out(request, profile_id, container_id, items, ext)
+    return {"id": container_id, "title": items[0]["container_title"], "picture": channel["picture"],
+            "round": channel["round"], "cards": [_card(r, profile_id) for r in items]}
 
 
 # ---- the menu: Channels, Recently watched, Recommended, New ---------------------------------------------------------
@@ -199,21 +230,11 @@ def channels(profile_id: int, request: Request, device_id: int = Depends(device)
         _profile(c, profile_id)
         ctx = clock.context(c, profile_id)
         items = _only_lastone(ctx, pipeline.visible_items(c, profile_id, ctx=ctx, order="new", limit=2000))
-        ext = {r["id"]: r["external_id"] for r in c.execute("SELECT id, external_id FROM containers")}
-    pics = request.app.state.pics
+        ext = _channel_ids(c)
     by: dict[int, list] = {}
     for r in items:
         by.setdefault(r["container_id"], []).append(r)
-    out = []
-    for cid, rows in by.items():
-        has_pic = channel_pics.valid(ext.get(cid, "")) and pics.file(ext[cid]) is not None
-        out.append({
-            "id": cid, "title": rows[0]["container_title"], "count": len(rows),
-            "unwatched": sum(1 for r in rows if not r["watched"]),
-            # The channel's own picture when there is one, else its newest video's.
-            "picture": f"{API}/channel-picture/{cid}?profile_id={profile_id}" if has_pic else f"{API}/thumb/{rows[0]['id']}?profile_id={profile_id}",
-            "round": has_pic,
-        })
+    out = [_channel_out(request, profile_id, cid, rows, ext) for cid, rows in by.items()]
     # A to Z, so a child finds the same channel in the same place every time (owner's ask, 2026-11-27).
     out.sort(key=lambda ch: (ch["title"] or "").casefold())
     return {"channels": out}
@@ -254,6 +275,9 @@ def shelf(kind: str, profile_id: int, request: Request, device_id: int = Depends
     return {"id": 0, "title": SHELVES[kind], "cards": [_card(r, profile_id) for r in _only_lastone(ctx, rows)]}
 
 
+SEARCH_CHANNELS = 6  # one row of circles above the videos
+
+
 @router.get("/search")
 def search(profile_id: int, q: str, request: Request, device_id: int = Depends(device)) -> dict:
     """Search this child's own library: what they may watch right now, by title or channel (2026-11-24). Never
@@ -263,13 +287,22 @@ def search(profile_id: int, q: str, request: Request, device_id: int = Depends(d
         _profile(c, profile_id)
         ctx = clock.context(c, profile_id)
         rows = _only_lastone(ctx, pipeline.visible_items(c, profile_id, ctx=ctx, order="new", limit=5000))
+        ext = _channel_ids(c)
     if not words:
-        return {"id": 0, "title": "", "cards": []}
+        return {"id": 0, "title": "", "channels": [], "cards": []}
     hay = lambda r: f"{r['title']} {r['container_title']}".lower()
     hits = [r for r in rows if all(w in hay(r) for w in words)]
     # Title matches before channel-only matches; otherwise newest first, as the rows are.
     hits.sort(key=lambda r: not all(w in r["title"].lower() for w in words))
-    return {"id": 0, "title": q.strip()[:60], "cards": [_card(r, profile_id) for r in hits[:60]]}
+    # Channels whose own name matches come first on the TV, A to Z (ADR 0047). Only ones with something for him now.
+    by: dict[int, list] = {}
+    for r in rows:
+        if all(w in (r["container_title"] or "").lower() for w in words):
+            by.setdefault(r["container_id"], []).append(r)
+    found = sorted((_channel_out(request, profile_id, cid, rs, ext) for cid, rs in by.items()),
+                   key=lambda ch: (ch["title"] or "").casefold())
+    return {"id": 0, "title": q.strip()[:60], "channels": found[:SEARCH_CHANNELS],
+            "cards": [_card(r, profile_id) for r in hits[:60]]}
 
 
 def _only_lastone(ctx: clock.Context, rows: list) -> list:
@@ -346,6 +379,8 @@ def play(body: PlayIn, request: Request, device_id: int = Depends(device)) -> di
         ):
             raise HTTPException(403, {"reason": "lastone", "message": "That was the last one.", "time": ctx.public()})
         lufs = c.execute("SELECT loudness_lufs FROM items WHERE id = ?", (body.item_id,)).fetchone()[0]
+        # The player's way to this video's channel (ADR 0047). Named from the pipeline's own row.
+        channel = _channel_out(request, body.profile_id, item["container_id"], [item], _channel_ids(c))
         segments = [
             {"start_s": r["start_s"], "end_s": r["end_s"], "category": r["category"]}
             for r in c.execute(
@@ -369,6 +404,7 @@ def play(body: PlayIn, request: Request, device_id: int = Depends(device)) -> di
     resume = 0 if item["watched"] else item["position_s"]
     return {
         "item": _card(item, body.profile_id),
+        "channel": {k: channel[k] for k in ("id", "title", "picture", "round")},
         "stream_url": f"{API}/stream/{token}",
         "resume_s": resume,
         "skip_segments": segments,

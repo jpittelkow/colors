@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
+from .. import channel_pics
 from ..curation import blocklist, unwatched
 from ..db import Database
 from ..downloads import cookies, jobs, loudness, pacing, stall, subscriptions
@@ -99,39 +100,37 @@ def channel(cid: int, request: Request) -> dict:
 # A channel's YouTube list, kept for a while: switching tabs shouldn't ask YouTube again (2026-11-24). YouTube hands a
 # channel out about 30 videos per request, so "everything" for a big channel is ~100 requests: asked for on purpose,
 # and kept for an hour.
-_YT_LISTS: dict[int, tuple[float, int, list]] = {}
+# Kept by the channel's own id on YouTube, so the library's tab and the look at a channel not in the library yet share
+# one list (ADR 0047). An old channel saved without an id is kept by its address.
+_YT_LISTS: dict[str, tuple[float, int, list, dict]] = {}
 YT_LIST_S = 3600
 YT_MOST = 5000
 
 
-@router.get("/channels/{cid}/youtube")
-def channel_youtube(cid: int, request: Request, limit: int = 60, fresh: bool = False) -> dict:
-    """The channel's newest videos on YouTube that are not in the library as approved: missing ones, ones a parent
-    turned down, ones waiting in Approve, and failed downloads. For the channel page's "Not in library" tab."""
-    limit = max(10, min(limit, YT_MOST))
-    with _db(request).conn() as c:
-        row = c.execute("SELECT source, external_id, url FROM containers WHERE id = ?", (cid,)).fetchone()
-    if not row:
-        raise HTTPException(404, "No such channel.")
-    if row["source"] != "local":
-        raise HTTPException(422, "Only YouTube channels have a YouTube list.")
-    url = jobs.channel_url(row["external_id"], row["url"] or "")
-    if not url:
-        raise HTTPException(422, "This channel has no YouTube address.")
-    got = _YT_LISTS.get(cid)
+def _yt_list(request: Request, key: str, url: str, limit: int, fresh: bool) -> tuple[list, dict]:
+    """A channel's newest `limit` videos on YouTube and what YouTube says about the channel, from memory when it is
+    fresh enough. These are lookups, not jobs (ADR 0004)."""
+    got = _YT_LISTS.get(key)
     if got and not fresh and time.time() - got[0] < YT_LIST_S and got[1] >= limit:
-        videos = got[2][:limit]
-    else:
-        base = subscriptions.channel_base(url)
-        downloader = request.app.state.downloader
+        return got[2][:limit], got[3]
+    base = subscriptions.channel_base(url)
+    downloader = request.app.state.downloader
+    try:
         try:
-            try:
-                videos = downloader.look(base + "/videos", limit=limit).videos
-            except Exception:  # a channel with only Shorts or playlists has no Videos tab
-                videos = downloader.look(base, limit=limit).videos
-        except Exception as exc:
-            raise HTTPException(502, f"Couldn't read the channel on YouTube: {exc}")
-        _YT_LISTS[cid] = (time.time(), limit, videos)
+            listing = downloader.look(base + "/videos", limit=limit)
+        except Exception:  # a channel with only Shorts or playlists has no Videos tab
+            listing = downloader.look(base, limit=limit)
+    except Exception as exc:
+        raise HTTPException(502, f"Couldn't read the channel on YouTube: {exc}")
+    about = {"title": listing.title, "description": listing.description, "avatar_url": listing.avatar_url,
+             "url": subscriptions.channel_base(listing.channel_url) if listing.channel_url else ""}
+    _YT_LISTS[key] = (time.time(), limit, listing.videos, about)
+    return listing.videos, about
+
+
+def _yt_not_in_library(request: Request, videos: list, limit: int) -> dict:
+    """Of a channel's videos on YouTube, the ones the library does not have as approved: missing ones, ones a parent
+    turned down, ones waiting in Approve, and failed downloads. Each says which."""
     with _db(request).conn() as c:
         known = {r["external_id"]: r for r in c.execute(
             "SELECT id, external_id, approval, status FROM items WHERE source = 'local'")}
@@ -154,8 +153,69 @@ def channel_youtube(cid: int, request: Request, limit: int = 60, fresh: bool = F
                     # A quick channel listing has no thumbnail address; YouTube's is fixed by the video id.
                     "thumb_url": v.thumb_url or f"https://i.ytimg.com/vi/{v.external_id}/mqdefault.jpg",
                     "state": state, "item_id": k["id"] if k is not None else None})
-    return {"url": url, "checked": len(videos), "in_library": in_library, "more": len(videos) >= limit and limit < YT_MOST,
+    return {"checked": len(videos), "in_library": in_library, "more": len(videos) >= limit and limit < YT_MOST,
             "videos": out}
+
+
+@router.get("/channels/{cid}/youtube")
+def channel_youtube(cid: int, request: Request, limit: int = 60, fresh: bool = False) -> dict:
+    """The channel's newest videos on YouTube that are not in the library as approved. For the channel page's
+    "Not in library" tab."""
+    limit = max(10, min(limit, YT_MOST))
+    with _db(request).conn() as c:
+        row = c.execute("SELECT source, external_id, url FROM containers WHERE id = ?", (cid,)).fetchone()
+    if not row:
+        raise HTTPException(404, "No such channel.")
+    if row["source"] != "local":
+        raise HTTPException(422, "Only YouTube channels have a YouTube list.")
+    url = jobs.channel_url(row["external_id"], row["url"] or "")
+    if not url:
+        raise HTTPException(422, "This channel has no YouTube address.")
+    key = row["external_id"] if channel_pics.valid(row["external_id"]) else url
+    videos, _ = _yt_list(request, key, url, limit, fresh)
+    return {"url": url, **_yt_not_in_library(request, videos, limit)}
+
+
+def _yt_channel(request: Request, channel_id: str) -> dict:
+    """What the library knows about a YouTube channel by its own id, without asking YouTube."""
+    if not channel_pics.valid(channel_id):
+        raise HTTPException(404, "No such channel.")
+    with _db(request).conn() as c:
+        row = c.execute(
+            "SELECT c.id, c.title, c.url, (SELECT s.id FROM subscriptions s WHERE s.container_id = c.id) AS sub_id "
+            "FROM containers c WHERE c.source = 'local' AND c.external_id = ?", (channel_id,)).fetchone()
+        seen = c.execute("SELECT title FROM channel_cache WHERE channel_id = ?", (channel_id,)).fetchone()
+    return {
+        "channel_id": channel_id,
+        "title": (row["title"] if row else "") or (seen["title"] if seen else "") or "",
+        "url": (row["url"] if row else "") or f"https://www.youtube.com/channel/{channel_id}",
+        "channel_pic": request.app.state.pics.file(channel_id) is not None,
+        # In the library: its page is the place to go, and the look at it on YouTube is its "Not in library" tab.
+        "container_id": row["id"] if row else None,
+        "subscribed": bool(row and row["sub_id"]),
+    }
+
+
+@router.get("/youtube-channel/{channel_id}")
+def youtube_channel(channel_id: str, request: Request) -> dict:
+    """A YouTube channel by its own id (ADR 0047): whether the library has it, and its name and picture when they
+    are already known. Answers at once; `/videos` is the part that asks YouTube."""
+    return _yt_channel(request, channel_id)
+
+
+@router.get("/youtube-channel/{channel_id}/videos")
+def youtube_channel_videos(channel_id: str, request: Request, limit: int = 60, fresh: bool = False) -> dict:
+    """A look at a YouTube channel the library may not have yet (ADR 0047): its name, picture and what it says about
+    itself, and its newest videos, each with what the library knows of it. Nothing is added by looking."""
+    limit = max(10, min(limit, YT_MOST))
+    ch = _yt_channel(request, channel_id)
+    videos, about = _yt_list(request, channel_id, ch["url"], limit, fresh)
+    pics = request.app.state.pics
+    if not ch["channel_pic"] and about["avatar_url"]:
+        ch["channel_pic"] = pics.fetch(channel_id, url=about["avatar_url"])
+    ch.update(title=about["title"] or ch["title"], description=about["description"], avatar_url=about["avatar_url"],
+              url=about["url"] or ch["url"])
+    return {**ch, **_yt_not_in_library(request, videos, limit)}
 
 
 class ChannelPatch(BaseModel):
@@ -310,7 +370,8 @@ def channel_delete(cid: int, request: Request) -> dict:
 def item_detail(item_id: int, request: Request) -> dict:
     with _db(request).conn() as c:
         row = c.execute(
-            "SELECT i.*, c.title AS container_title, c.thumb_url AS container_thumb, c.source AS container_source "
+            "SELECT i.*, c.title AS container_title, c.thumb_url AS container_thumb, c.source AS container_source, "
+            "c.external_id AS container_external_id "
             "FROM items i JOIN containers c ON c.id = i.container_id WHERE i.id = ?",
             (item_id,),
         ).fetchone()
@@ -407,14 +468,19 @@ def kids(request: Request) -> list[dict]:
             ctx = clock.context(c, p["id"], now)
             dev = c.execute(
                 "SELECT d.name AS tv, d.last_position_s, d.last_state, i.id AS item_id, i.title, i.duration_s, "
-                "i.source, i.thumb_path, i.thumb_url FROM devices d JOIN items i ON i.id = d.last_item_id "
+                "i.source, i.thumb_path, i.thumb_url, c.id AS container_id, c.title AS container_title, "
+                "c.external_id AS container_external_id, c.thumb_url AS container_thumb, c.source AS container_source "
+                "FROM devices d JOIN items i ON i.id = d.last_item_id LEFT JOIN containers c ON c.id = i.container_id "
                 "WHERE d.last_profile_id = ? AND d.last_heartbeat > ? AND d.revoked = 0 "
                 "ORDER BY d.last_heartbeat DESC LIMIT 1",
                 (p["id"], now - NOW_PLAYING_FRESH_S),
             ).fetchone()
             playing = None
             if dev:
-                playing = {k: dev[k] for k in ("tv", "last_position_s", "last_state", "item_id", "title", "duration_s", "thumb_url")}
+                playing = {k: dev[k] for k in ("tv", "last_position_s", "last_state", "item_id", "title", "duration_s", "thumb_url",
+                                               # its channel, to go to from here (ADR 0047)
+                                               "container_id", "container_title", "container_external_id",
+                                               "container_thumb", "container_source")}
                 playing["has_thumb"] = bool(dev["thumb_path"]) or dev["source"] == "plex"
             prof = dict(p)
             prof["avatar_url"] = avatar_url(prof["avatar"])
@@ -696,7 +762,8 @@ def reports(profile_id: int, request: Request, days: int = 7) -> dict:
         top = [
             dict(r)
             for r in c.execute(
-                "SELECT c.id, c.title, c.thumb_url, count(*) AS plays FROM events e JOIN items i ON i.id = e.item_id "
+                "SELECT c.id, c.title, c.thumb_url, c.external_id, c.source, count(*) AS plays "
+                "FROM events e JOIN items i ON i.id = e.item_id "
                 "JOIN containers c ON c.id = i.container_id WHERE e.profile_id = ? AND e.type = 'started' AND e.ts > ? "
                 "GROUP BY c.id ORDER BY plays DESC LIMIT 5",
                 (profile_id, since),
@@ -708,7 +775,8 @@ def reports(profile_id: int, request: Request, days: int = 7) -> dict:
                 # The same details as a history row: picture, channel, when and on which TV he last started it,
                 # and whether he has ever watched it to the end.
                 "SELECT i.id, i.title, i.duration_s, i.thumb_url, (i.thumb_path <> '' OR i.source = 'plex') AS has_thumb, "
-                "c.id AS channel_id, c.title AS channel, count(*) AS plays, max(e.ts) AS last_ts, "
+                "c.id AS channel_id, c.title AS channel, c.external_id AS container_external_id, "
+                "c.thumb_url AS container_thumb, c.source AS container_source, count(*) AS plays, max(e.ts) AS last_ts, "
                 "(SELECT d.name FROM events l LEFT JOIN devices d ON d.id = l.device_id WHERE l.profile_id = ? "
                 "  AND l.item_id = i.id AND l.type = 'started' ORDER BY l.ts DESC LIMIT 1) AS tv, "
                 "coalesce((SELECT w.watched FROM watch_state w WHERE w.profile_id = ? AND w.item_id = i.id), 0) AS finished "
@@ -734,7 +802,8 @@ def history(profile_id: int, request: Request, before: int | None = None, limit:
     with _db(request).conn() as c:
         rows = [dict(r) for r in c.execute(
             "SELECT e.id, e.ts, e.item_id, i.title, i.duration_s, i.thumb_url, (i.thumb_path <> '' OR i.source = 'plex') "
-            "AS has_thumb, c.id AS channel_id, c.title AS channel, d.name AS tv, "
+            "AS has_thumb, c.id AS channel_id, c.title AS channel, c.external_id AS container_external_id, "
+            "c.thumb_url AS container_thumb, c.source AS container_source, d.name AS tv, "
             # 'finished' for this video before his next play of anything
             "EXISTS (SELECT 1 FROM events f WHERE f.profile_id = e.profile_id AND f.item_id = e.item_id "
             "  AND f.type = 'finished' AND f.ts >= e.ts AND f.ts < coalesce((SELECT min(n.ts) FROM events n "

@@ -161,6 +161,42 @@ function watchPictures(root) {
     left = left.filter((x) => !r.ready.includes(x));
   }, ms));
 }
+
+// ---- a channel is a place you can go (ADR 0047) --------------------------------------------------------------------
+// One link, drawn one way wherever a channel is named: a small round picture and the name. A channel the library has
+// opens its page; a YouTube channel it does not have opens a look at it. `ch` is {id, ext, title, thumb, source,
+// later}: `id` is the library's channel, `ext` the channel's own id on YouTube (or in Plex), `later` a picture that
+// the server may still be finding.
+const chanHints = new Map();  // YouTube channel id -> name, so the look page has its head before YouTube answers
+function chanHref(ch) {
+  if (ch.id) return `#channel/${ch.id}`;
+  return ch.source !== "plex" && isChannelId(ch.ext) ? `#channel/yt/${ch.ext}` : null;
+}
+function chanPic(ch, cls = "") {
+  if (ch.source === "plex") return plexPoster(ch.ext, ch.title, "poster--round " + cls);
+  return ch.later ? laterAvatar(ch.ext, ch.title, cls) : chanAvatar(ch.ext, ch.thumb, ch.title, cls);
+}
+function chanLink(ch) {
+  if (!ch.title) return null;
+  const href = chanHref(ch);
+  if (!href) return h("span", { class: "kt-muted" }, ch.title);  // nowhere to go: plain words, as before
+  if (!ch.id) chanHints.set(ch.ext, ch.title);
+  return h("a", { class: "chan-link", href }, chanPic(ch, "chan-link__pic"), h("span", {}, ch.title));
+}
+// The channel in one line with other small facts: "9:14 · [channel] · Living room".
+function chanLine(ch, before = [], after = []) {
+  const b = before.filter(Boolean).join(" · "), a = after.filter(Boolean).join(" · ");
+  if (!ch.title || !chanHref(ch)) {
+    const words = [b, ch.title, a].filter(Boolean).join(" · ");
+    return words ? h("span", { class: "kt-muted" }, words) : null;
+  }
+  return h("span", { class: "chan-line" }, b ? h("span", { class: "kt-muted" }, b + " ·") : null, chanLink(ch), a ? h("span", { class: "kt-muted" }, "· " + a) : null);
+}
+// A video's channel, from a YouTube result (`channel_*`) or from the library (`container_*`).
+const chanOf = (v) => ("channel_title" in v
+  ? { id: v.container_id, ext: v.channel_id, title: v.channel_title, later: v.channel_pic === false }
+  : { id: v.container_id, ext: v.container_external_id, title: v.container_title, thumb: v.container_thumb, source: v.container_source });
+
 function profileAvatar(p, cls = "") {
   const color = p.avatar_color ? ` av--${p.avatar_color}` : "";
   if (p.avatar_url) return h("span", { class: `kt-avatar av${color} ${cls}`, "aria-hidden": "true" }, h("img", { src: rel(p.avatar_url), alt: "" }));
@@ -277,7 +313,7 @@ function videoRow(v, { onOpen, right } = {}) {
   const open = onOpen || (() => fill(prev, preview(v.external_id)));
   const body = h("div", { class: "kt-video__body" },
     h("div", { class: "kt-video__title clickable", onclick: open }, v.title),
-    h("div", { class: "kt-muted" }, [v.channel_title || v.container_title, v.upload_date].filter(Boolean).join(" · ")),
+    chanLine(chanOf(v), [], [v.upload_date]),
     right ? h("div", { class: "kt-row", style: "margin-top:4px" }, right) : null);
   const r = h("div", { class: "kt-video" }, thumb(v.thumb_url || itemThumb(v), { time: v.duration_s, onclick: open }), body);
   return h("div", { class: "kt-stack", style: "gap:8px" }, r, prev);
@@ -353,9 +389,9 @@ function channelCard(c) {
 }
 
 function videoCard(it) {
-  return h("a", { class: "kt-video kt-video--big linkish", href: `#video/${it.id}` },
-    thumb(itemThumb(it), { time: it.duration_s }),
-    h("div", { class: "kt-video__body" }, h("div", { class: "kt-video__title" }, it.title), h("div", { class: "kt-muted" }, it.container_title)));
+  return h("div", { class: "kt-video kt-video--big" },
+    h("a", { href: `#video/${it.id}`, "aria-label": it.title }, thumb(itemThumb(it), { time: it.duration_s })),
+    h("div", { class: "kt-video__body" }, h("a", { class: "kt-video__title linkish", href: `#video/${it.id}` }, it.title), chanLink(chanOf(it))));
 }
 
 // The same cards in select mode: a tap picks instead of opening, and each says who it is for.
@@ -926,10 +962,12 @@ function drawResults(el, videos) {
   const seen = new Set();
   for (const v of videos) if (v.channel_id && !seen.has(v.channel_id)) { seen.add(v.channel_id); chans.push(v); }
   fill(el,
-    chans.length ? h("nav", { class: "kt-strip", "aria-label": "Channels in these results" }, chans.slice(0, 8).map((v) =>
-      h("a", { href: "#subscribe/" + encodeURIComponent(`https://www.youtube.com/channel/${v.channel_id}`) },
-        v.channel_pic ? chanAvatar(v.channel_id, "", v.channel_title, "kt-avatar--lg") : laterAvatar(v.channel_id, v.channel_title, "kt-avatar--lg"), v.channel_title))) : null,
-    chans.length ? h("div", { class: "kt-muted", style: "margin-top:-8px" }, "Tap a channel to look at it and subscribe.") : null,
+    chans.length ? h("nav", { class: "kt-strip", "aria-label": "Channels in these results" }, chans.slice(0, 8).map((v) => {
+      const ch = chanOf(v);
+      if (!ch.id) chanHints.set(ch.ext, ch.title);
+      return h("a", { href: chanHref(ch) }, chanPic(ch, "kt-avatar--lg"), v.channel_title, ch.id ? h("span", { class: "strip-mark" }, "In library") : null);
+    })) : null,
+    chans.length ? h("div", { class: "kt-muted", style: "margin-top:-8px" }, "Tap a channel to see its videos.") : null,
     h("div", { class: "vgrid" }, videos.map((v) => videoRow(v, { right: addButtons(v) }))));
   watchPictures(el);
 }
@@ -1344,7 +1382,7 @@ async function viewChannel(id, tab = "library") {
       h("a", { href: `#channel/${id}`, "aria-current": tab === "library" ? "page" : null }, `Approved ${approved.length || ""}`.trim()),
       h("a", { href: `#channel/${id}/waiting`, "aria-current": tab === "waiting" ? "page" : null }, `Waiting ${waiting.length || ""}`.trim()),
       local ? h("a", { href: `#channel/${id}/youtube`, "aria-current": tab === "youtube" ? "page" : null }, "Not in library") : null),
-    tab === "youtube" ? youtubeTab(id, () => pids) : shown.length ? h("div", { class: "kt-grid" }, shown.slice((chanPage.page - 1) * PAGE, chanPage.page * PAGE).map((it) =>
+    tab === "youtube" ? youtubeList(`/channels/${id}/youtube`, () => pids) : shown.length ? h("div", { class: "kt-grid" }, shown.slice((chanPage.page - 1) * PAGE, chanPage.page * PAGE).map((it) =>
       h("a", { class: "kt-video kt-video--big linkish", href: `#video/${it.id}` },
         thumb(it.has_thumb ? `../api/admin/items/${it.id}/thumb` : it.thumb_url, { time: it.duration_s }),
         h("div", { class: "kt-video__title" }, it.title),
@@ -1357,22 +1395,30 @@ async function viewChannel(id, tab = "library") {
 // The channel's videos on YouTube that aren't in the library (2026-11-24): missing ones can be added, and ones a
 // parent turned down are marked. The newest 60 first; more, or the whole channel, on request (YouTube gives ~30 per
 // request, so a big channel is about a minute; the server keeps the list for an hour).
-function youtubeTab(id, pidsNow) {
+// `look` is the page for a channel the library does not have yet (ADR 0047): the same list, with its own words, and
+// `look.onAnswer` / `look.onAdded` to keep that page's head in step.
+function youtubeList(path, pidsNow, look = null) {
   const box = h("div", { class: "kt-stack", style: "gap:12px" });
+  const forEl = look ? forRow() : null;
   let limit = 60;
   const card = (v) => {
     const actions = h("div", { class: "kt-row" });
     if (v.state === "missing") actions.append(h("button", { class: "kt-btn kt-btn--primary", type: "button", onclick: (e) => run(async () => {
-      busy(e.currentTarget);
-      const r = await api("/add", { method: "POST", body: { urls: [v.url], approve: true, profile_ids: pidsNow() } });
+      const ids = pidsNow();
+      if (look && !ids.length) throw new Error("Choose who it's for first, at the top.");
+      const btn = e.currentTarget;
+      busy(btn);
+      let r;
+      try { r = await api("/add", { method: "POST", body: { urls: [v.url], approve: true, profile_ids: ids } }); } finally { busy(btn, false); }
       if (r.failed && r.failed.length) throw new Error(r.failed[0].error);
-      fill(actions, h("span", { class: "kt-tag kt-tag--ok" }, "Added: downloading"));
+      fill(actions, h("span", { class: "kt-tag kt-tag--ok" }, look ? `Added for ${namesOf(ids)}` : "Added: downloading"));
       kickActivity();
+      if (look) look.onAdded();
     }) }, "Add"));
     else actions.append(h("a", { class: "kt-tag" + (v.state === "rejected" || v.state === "failed" ? " kt-tag--bad" : ""), href: `#video/${v.item_id}` },
       { rejected: "Rejected", waiting: "Waiting in Approve", failed: "Download failed" }[v.state]));
     return h("div", { class: "kt-video kt-video--big" },
-      h("a", { href: v.url, target: "_blank", rel: "noopener noreferrer" }, thumb(v.thumb_url, { time: v.duration_s })),
+      h("a", { href: v.url, target: "_blank", rel: "noopener noreferrer", "aria-label": v.title }, thumb(v.thumb_url, { time: v.duration_s })),
       h("a", { class: "kt-video__title linkish", href: v.url, target: "_blank", rel: "noopener noreferrer" }, v.title),
       v.upload_date ? h("div", { class: "kt-muted" }, `${v.upload_date.slice(0, 4)}-${v.upload_date.slice(4, 6)}-${v.upload_date.slice(6, 8)}`) : null,
       actions);
@@ -1381,19 +1427,76 @@ function youtubeTab(id, pidsNow) {
     fill(box, loadingLine(limit > 300 ? "Reading the whole channel on YouTube. A big channel takes about a minute." : "Reading the channel on YouTube…"), skelGrid(4));
     let r;
     try {
-      r = await api(`/channels/${id}/youtube?limit=${limit}`);
+      r = await api(`${path}?limit=${limit}`);
     } catch (e) {
-      return fill(box, h("div", { class: "kt-banner kt-banner--warn" }, h("span", {}, e.message)));
+      if (!box.isConnected) return;
+      return fill(box, h("div", { class: "kt-banner kt-banner--warn", role: "alert" },
+        look ? h("span", { title: e.message }, h("strong", {}, "YouTube didn't answer. "), "The channel's videos couldn't be read just now. Nothing was changed.") : h("span", {}, e.message),
+        h("button", { class: "kt-btn kt-btn--sm", type: "button", onclick: load }, "Try again")));
     }
+    if (!box.isConnected) return;
+    if (look) look.onAnswer(r);
+    const none = look
+      ? h("div", { class: "empty-state" }, h("h2", { class: "h-display" }, r.checked ? "Nothing left to add" : "No videos to show"),
+          h("p", { class: "kt-muted", style: "margin:0" }, r.checked ? `The newest ${r.checked} on YouTube are all in your library.`
+            : "YouTube lists no videos for this channel right now. You can still subscribe, and new videos will come in."))
+      : h("div", { class: "empty" }, "Everything checked is in the library.");
     fill(box,
-      h("p", { class: "kt-muted", style: "margin:0" }, `The newest ${r.checked} on YouTube: ${r.in_library} in the library, ${r.videos.length} not.`),
-      r.videos.length ? h("div", { class: "kt-grid" }, r.videos.map(card)) : h("div", { class: "empty" }, "Everything checked is in the library."),
+      look && r.videos.length ? forEl : null,
+      !look ? h("p", { class: "kt-muted", style: "margin:0" }, `The newest ${r.checked} on YouTube: ${r.in_library} in the library, ${r.videos.length} not.`)
+        : r.videos.length ? h("p", { class: "kt-muted", style: "margin:0" }, `The newest ${r.checked} on YouTube${r.in_library ? `, without the ${r.in_library} you already have` : ""}. Tap a picture to watch it there first.`) : null,
+      r.videos.length ? h("div", { class: "kt-grid" }, r.videos.map(card)) : none,
       r.more ? h("div", { class: "kt-row", style: "justify-content:center" },
         h("button", { class: "kt-btn", type: "button", onclick: () => { limit += 60; load(); } }, "Show 60 more"),
         h("button", { class: "kt-btn", type: "button", onclick: () => { limit = 5000; load(); } }, "Load everything")) : null);
   };
   load();
   return box;
+}
+
+// ---- A look at a YouTube channel the library does not have yet (ADR 0047) -----------------------------------------
+// Its picture, name and what it says about itself, Subscribe (the form as built), and its newest videos with Add.
+// The head shows at once, from what the link that was tapped already knew; only the list waits for YouTube.
+async function viewChannelLook(ycid) {
+  if (!isChannelId(ycid)) return go("library");
+  const known = await api(`/youtube-channel/${encodeURIComponent(ycid)}`);
+  // The library has it: its own page is the place, and "Not in library" there is this same list.
+  if (known.container_id) { history.replaceState(null, "", `#channel/${known.container_id}`); return viewChannel(known.container_id); }
+  const ch = { title: known.title || chanHints.get(ycid) || "", url: known.url, avatar: "", cid: null, listed: false };
+  const head = h("div", { class: "chan-head" });
+  const about = h("p", { class: "kt-muted look-about", hidden: true });
+  const banner = h("div", { hidden: true });
+  const drawHead = () => {
+    fill(head, chanAvatar(ycid, ch.avatar, ch.title, "big-avatar"),
+      h("div", { class: "kt-stack", style: "gap:8px; flex:1; min-width:0" },
+        h("div", { class: "kt-muted" }, ch.cid ? "On YouTube · in your library now" : ch.listed ? "On YouTube · not in your library yet" : "On YouTube"),
+        h("div", { class: "kt-row" },
+          h("a", { class: "kt-btn kt-btn--primary", href: "#subscribe/" + encodeURIComponent(ch.url) }, "Subscribe"),
+          h("a", { class: "kt-btn", href: ch.url, target: "_blank", rel: "noopener noreferrer" }, "Open on YouTube ↗"))));
+    const top = app.querySelector(".kt-top__title");
+    if (top && ch.title) top.textContent = ch.title;
+  };
+  const list = youtubeList(`/youtube-channel/${encodeURIComponent(ycid)}/videos`, forIds, {
+    onAnswer: (r) => {
+      Object.assign(ch, { title: r.title || ch.title, url: r.url || ch.url, avatar: r.channel_pic ? "" : r.avatar_url || "", cid: r.container_id, listed: true });
+      if (ch.title) chanHints.set(ycid, ch.title);
+      about.hidden = !r.description;
+      about.textContent = r.description || "";
+      drawHead();
+    },
+    // The first video added puts the channel in the library: say so, with the way to its page.
+    onAdded: () => api(`/youtube-channel/${encodeURIComponent(ycid)}`).then((k) => {
+      if (!k.container_id || !head.isConnected) return;
+      ch.cid = k.container_id;
+      drawHead();
+      banner.hidden = false;
+      fill(banner, h("div", { class: "kt-banner kt-banner--ok", role: "status" },
+        h("span", {}, h("strong", {}, `${ch.title || "This channel"} is in your library now.`), " The video is downloading."),
+        h("a", { class: "kt-btn kt-btn--sm", href: `#channel/${k.container_id}` }, "Open its page")));
+    }).catch(() => {}),
+  });
+  screen(ch.title || "Channel", { back: "library" }, head, banner, about, list);
+  drawHead();
 }
 
 // ---- One video ----------------------------------------------------------------------------------------------------
@@ -1425,7 +1528,7 @@ async function viewVideo(id) {
     h("div", { class: "kt-video kt-video--big" },
       h("div", { class: "kt-thumb" }, (it.has_thumb || it.thumb_url) ? h("img", { src: it.has_thumb ? `../api/admin/items/${it.id}/thumb` : it.thumb_url, alt: "" }) : null, h("span", { class: "kt-thumb__time" }, mins(it.duration_s))),
       h("div", { class: "kt-video__meta" },
-        avatar(it.container_thumb, it.container_title, "kt-avatar--plain"),
+        h("a", { class: "chan-pic-link", href: `#channel/${it.container_id}`, "aria-label": it.container_title }, chanPic(chanOf(it), "chan-pic")),
         h("div", { class: "kt-video__body" },
           h("div", { class: "kt-video__title", style: "font-size:17px; line-height:23px; -webkit-line-clamp:3" }, it.title),
           h("a", { class: "kt-muted linkish", href: `#channel/${it.container_id}` }, [it.container_title, it.upload_date].filter(Boolean).join(" · "))))),
@@ -1509,8 +1612,10 @@ function kidCard({ profile: p, time: t, reason, playing }, redraw, { link = true
   return h("div", { class: "panel kid-card" },
     link ? h("a", { class: "kt-channel linkish", href: `#kid/${p.id}` }, head) : h("div", { class: "kt-channel" }, head),
     playing ? h("div", { class: "kt-video" },
-      thumb(playing.has_thumb ? `../api/admin/items/${playing.item_id}/thumb` : playing.thumb_url, { style: "width:120px", seen: playing.duration_s ? playing.last_position_s / playing.duration_s : 0 }),
-      h("div", { class: "kt-video__body" }, h("div", { class: "kt-video__title" }, playing.title), h("div", { class: "kt-muted" }, `${mins(playing.last_position_s)} of ${mins(playing.duration_s)}${playing.last_state === "paused" ? " · paused" : ""}`))) : null,
+      h("a", { class: "thumb-link", href: `#video/${playing.item_id}`, "aria-label": playing.title },
+        thumb(playing.has_thumb ? `../api/admin/items/${playing.item_id}/thumb` : playing.thumb_url, { style: "width:120px", seen: playing.duration_s ? playing.last_position_s / playing.duration_s : 0 })),
+      h("div", { class: "kt-video__body" }, h("a", { class: "kt-video__title linkish", href: `#video/${playing.item_id}` }, playing.title), chanLink(chanOf(playing)),
+        h("div", { class: "kt-muted" }, `${mins(playing.last_position_s)} of ${mins(playing.duration_s)}${playing.last_state === "paused" ? " · paused" : ""}`))) : null,
     stateBox,
     leftLine,
     t.open ? h("div", { class: "kt-row" },
@@ -1586,10 +1691,10 @@ function weekBlock(r) {
       h("div", { class: "kt-row", style: "justify-content:space-between" }, h("strong", { style: "font-size:22px" }, minutesText(total)), h("span", { class: "kt-muted" }, `${minutesText(total / 7)} a day`)),
       h("div", { class: "bars" }, r.days.map((d) => h("div", { style: `height:${Math.round((d.seconds / max) * 100)}%`, title: `${d.day}: ${minutesText(d.seconds)}` }))),
       h("div", { class: "bar-labels kt-muted" }, r.days.map((d) => h("span", {}, new Date(d.day + "T12:00").toLocaleDateString(undefined, { weekday: "narrow" }))))),
-    r.channels.length ? [h("h3", { class: "kt-label" }, "Most watched"), r.channels.map((c) => h("a", { class: "kt-channel linkish", href: `#channel/${c.id}` }, avatar(c.thumb_url, c.title, "kt-avatar--plain"),
+    r.channels.length ? [h("h3", { class: "kt-label" }, "Most watched"), r.channels.map((c) => h("a", { class: "kt-channel linkish", href: `#channel/${c.id}` }, chanPic({ ext: c.external_id, thumb: c.thumb_url, title: c.title, source: c.source }, "chan-pic"),
       h("div", { class: "kt-video__body" }, h("div", { class: "kt-video__title" }, c.title), h("div", { class: "kt-muted" }, `${c.plays} plays`))))] : null,
     r.again.length ? [h("h3", { class: "kt-label" }, "Watched again and again"), h("div", { class: "kt-list" }, r.again.map((v) =>
-      playRow({ item_id: v.id, title: v.title, has_thumb: v.has_thumb, thumb_url: v.thumb_url, duration_s: v.duration_s, channel: v.channel, tv: v.tv, finished: v.finished },
+      playRow({ ...v, item_id: v.id },
         [`${v.plays} times`, `last ${dayLabel(v.last_ts).toLowerCase()} ${clockTime(v.last_ts)}`])))] : null];
 }
 
@@ -1603,11 +1708,14 @@ function dayLabel(ts) {
 }
 
 // One play (or one video on repeat): picture, title, a line of when / channel / TV, and "Watched to the end".
+// The picture and the title open the video; the channel opens the channel (ADR 0047).
 function playRow(pl, lead) {
   const pic = thumb(pl.title ? itemThumb({ id: pl.item_id, has_thumb: pl.has_thumb, thumb_url: pl.thumb_url }) : "", { time: pl.duration_s, style: "width:72px; flex:none" });
-  return h(pl.title ? "a" : "div", { class: "kt-list__row dl-queue" + (pl.title ? " linkish" : ""), href: pl.title ? `#video/${pl.item_id}` : null }, pic,
-    h("span", { class: "kt-list__text" }, pl.title || "A video no longer in the library",
-      h("span", { class: "kt-muted" }, [...lead, pl.channel, pl.tv].filter(Boolean).join(" · ")),
+  const ch = { id: pl.channel_id, ext: pl.container_external_id, title: pl.channel, thumb: pl.container_thumb, source: pl.container_source };
+  return h("div", { class: "kt-list__row dl-queue" },
+    pl.title ? h("a", { class: "thumb-link", href: `#video/${pl.item_id}`, "aria-label": pl.title }, pic) : pic,
+    h("span", { class: "kt-list__text" }, pl.title ? h("a", { class: "linkish", href: `#video/${pl.item_id}` }, pl.title) : "A video no longer in the library",
+      chanLine(ch, lead, [pl.tv]),
       pl.finished ? h("span", { class: "kt-tag kt-tag--ok", style: "align-self:flex-start; margin-top:4px" }, "Watched to the end") : null));
 }
 
@@ -1855,13 +1963,14 @@ async function viewDownloads(toSize = false) {
 
   const act = (path, msg) => run(async () => { await api(path, { method: "POST" }); if (msg) toast(msg); kickActivity(); await tick(); loadHistory(); });
 
+  const chOf = (r) => ({ id: r.container_id, ext: r.container_external_id, title: r.channel, thumb: r.container_thumb, source: r.container_source });
   const card = (d) => {
     const stop = h("button", { class: "kt-btn dl-stop", type: "button", onclick: () => { busy(stop); stop.textContent = "Stopping…"; act(`/downloads/${d.job_id}/stop`); } }, "Stop");
     return h("div", { class: "dl-card" },
       h("a", { class: "dl-card__thumb", href: `#video/${d.item_id}`, "aria-label": d.title }, thumb(d.thumb)),
       h("div", { class: "dl-card__body" },
         h("a", { class: "kt-video__title linkish", href: `#video/${d.item_id}` }, d.title),
-        h("div", { class: "kt-muted" }, d.channel),
+        chanLink(chOf(d)),
         h("div", { class: "kt-bar dl-bar", role: "progressbar", "aria-label": "Download", "aria-valuemin": 0, "aria-valuemax": 100 }, h("i")),
         h("div", { class: "dl-line" }),
         h("span", { class: "kt-tag dl-phase" })),
@@ -1910,7 +2019,7 @@ async function viewDownloads(toSize = false) {
       h("h2", { class: "kt-label" }, `Up next (${counts.waiting})`),
       h("div", { class: "kt-list" }, a.queued.slice(0, 10).map((q) => h("div", { class: "kt-list__row dl-queue" },
         thumb(q.thumb, { style: "width:72px; flex:none" }),
-        h("span", { class: "kt-list__text" }, q.title, h("span", { class: "kt-muted" }, q.channel),
+        h("span", { class: "kt-list__text" }, q.title, chanLink(chOf(q)),
           q.retry_at ? h("span", { class: "kt-muted dl-retry", title: q.error }, `YouTube refused it (try ${q.attempts}). Trying again ${q.retry_at * 1000 > Date.now() ? when(q.retry_at) : "next"}.`) : null),
         iconBtn("x", "Take out of the queue", () => act(`/downloads/${q.job_id}/stop`, "Taken out of the queue"))))),
       counts.waiting > 10 ? h("div", { class: "kt-muted" }, `and ${counts.waiting - 10} more`) : null] : []));
@@ -1925,14 +2034,14 @@ async function viewDownloads(toSize = false) {
 
   const histRow = (r) => {
     const tag = r.status === "done" ? h("span", { class: "kt-tag kt-tag--ok" }, "Done") : r.status === "failed" ? h("span", { class: "kt-tag kt-tag--bad" }, "Failed") : h("span", { class: "kt-tag" }, "Stopped");
-    const meta = [r.channel, r.finished_at ? when(r.finished_at) : null, bytesText(r.bytes),
-      r.status === "done" && r.started_at && r.finished_at ? `took ${took(r.finished_at - r.started_at)}` : null].filter(Boolean).join(" · ");
+    const meta = [r.finished_at ? when(r.finished_at) : null, bytesText(r.bytes),
+      r.status === "done" && r.started_at && r.finished_at ? `took ${took(r.finished_at - r.started_at)}` : null];
     return h("div", { class: "dl-hist" },
       h("a", { href: `#video/${r.item_id}`, "aria-label": r.title }, thumb(r.thumb, { time: r.duration_s, style: "width:104px" })),
       h("div", { class: "dl-card__body" },
         h("a", { class: "kt-video__title linkish", href: `#video/${r.item_id}` }, r.title),
-        h("div", { class: "kt-muted dl-meta" }, meta),
-        h("div", { class: "kt-muted dl-cell" }, r.channel),
+        h("div", { class: "dl-meta" }, chanLine(chOf(r), [], meta)),
+        h("div", { class: "dl-cell" }, chanLink(chOf(r))),
         h("div", { class: "kt-row", style: "gap:6px" }, tag, r.status === "done" && r.approval === "waiting" ? h("span", { class: "kt-tag kt-tag--warn" }, "Waiting in Approve") : null),
         r.status === "failed" && r.error ? h("div", { class: "err dl-error", title: r.error }, r.error.replace(/^ERROR:\s*/, "").slice(0, 180)) : null),
       h("span", { class: "kt-muted dl-cell" }, bytesText(r.bytes)),
@@ -2784,9 +2893,12 @@ async function viewIdeas() {
   const cards = list.map((sg) => {
     const meta = [sg.kind === "channel" ? "Channel" : sg.channel_title, who(sg.for_profiles)].filter(Boolean).join(" · ");
     if (sg.kind === "channel") {
+      const ch = { ext: sg.external_id, title: sg.title, later: !sg.has_pic };
+      const href = chanHref(ch);
+      if (href) chanHints.set(ch.ext, ch.title);
       return h("div", { class: "kt-video" },
-        sg.has_pic ? chanAvatar(sg.external_id, "", sg.title, "kt-avatar--lg") : laterAvatar(sg.external_id, sg.title, "kt-avatar--lg"),
-        h("div", { class: "kt-video__body" }, h("div", { class: "kt-video__title" }, sg.title), h("div", { class: "kt-muted" }, meta),
+        h(href ? "a" : "span", { class: "chan-pic-link", href, "aria-label": href ? sg.title : null }, chanPic(ch, "kt-avatar--lg")),
+        h("div", { class: "kt-video__body" }, h(href ? "a" : "div", { class: "kt-video__title linkish", href }, sg.title), h("div", { class: "kt-muted" }, meta),
           sg.reason ? h("div", { class: "kt-muted suggest-why" }, sg.reason) : null,
           h("div", { class: "kt-row" }, h("a", { class: "kt-btn kt-btn--primary kt-btn--sm", href: "#subscribe/" + encodeURIComponent(sg.url) }, "Look and subscribe"),
             h("button", { class: "kt-btn kt-btn--sm", type: "button", onclick: () => dismiss(sg) }, "No thanks"))));
@@ -3134,7 +3246,7 @@ async function route() {
     library: viewLibrary, find: () => viewFind(decodeURIComponent(a || "")), add: () => { history.replaceState(null, "", "#library"); return viewLibrary(); },
     subscribe: () => viewSubscribe(decodeURIComponent(a || "")), import: () => (a ? viewImportRun(a) : viewImport()),
     plex: viewPlex, "plex-connect": viewPlexConnect, ideas: viewIdeas,
-    channel: () => viewChannel(a, b || "library"), "channel-settings": () => viewSubscribe("", a), video: () => viewVideo(a),
+    channel: () => (a === "yt" ? viewChannelLook(b || "") : viewChannel(a, b || "library")), "channel-settings": () => viewSubscribe("", a), video: () => viewVideo(a),
     approve: viewApprove,
     kids: viewKids, kid: () => viewKid(a), limits: () => viewLimits(a), reports: () => { history.replaceState(null, "", `#kid/${a}`); return viewKid(a); },  // the old "This week" screen
     profiles: viewProfiles, profile: () => viewProfile(a), tvs: () => viewTvs(a || ""),

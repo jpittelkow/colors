@@ -433,3 +433,32 @@ body.selecting .toast { bottom: calc(var(--selbar-h, 140px) + 12px); }
   body.selecting .scrob { display: flex; }
   body.selecting .toast { bottom: calc(var(--selbar-h, 60px) + 32px); }
 }
+
+/* ---- A channel is a place you can go (ADR 0047) -------------------------------------------------------------------
+   One link, drawn one way wherever a channel is named: a small round picture and the name, bold and grey, underlined
+   when pointed at. At least 24 px tall, so it can be tapped next to the title above it. */
+.chan-link { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 700; text-decoration: none; border-radius: 4px; }
+.chan-link > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chan-link:hover > span:last-child { color: var(--ink); text-decoration: underline; }
+.chan-link:focus-visible, .chan-pic-link:focus-visible, .thumb-link:focus-visible, .kt-video > a:focus-visible, a.kt-video__title:focus-visible,
+.kt-list__text > a:focus-visible, .kt-strip > a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.chan-link .chan-link__pic { width: 20px; height: 20px; font-size: 11px; flex: none; }
+.chan-link .poster__letter { font-size: 11px; }
+/* the channel with other small facts in one line: "9:14 · name · Living room" */
+.chan-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-width: 0; }
+.kt-video__body > .chan-link, .kt-list__text > .chan-link, .dl-card__body > .chan-link { align-self: flex-start; }
+.dl-meta > .chan-line, .dl-cell > .chan-link { vertical-align: top; }
+/* a card that was one link is two: the picture and title open the video, the channel opens the channel */
+.kt-video--big > a:not(.kt-video__title) { align-self: stretch; display: block; }
+.kt-video--big > a > .kt-thumb { width: 100%; border-radius: var(--radius-lg); }
+.kt-grid .kt-video--big > a > .kt-thumb { border-radius: var(--radius-md); }
+.thumb-link, .chan-pic-link { flex: none; display: block; border-radius: var(--radius-md); }
+.chan-pic-link { border-radius: 50%; }
+.kt-list__text > a.linkish { font-weight: inherit; }
+/* a channel's picture at the size of a plain avatar, also when it is a Plex poster */
+.poster--round.chan-pic { width: 40px; height: 40px; }
+.poster--round.chan-pic .poster__letter { font-size: 18px; }
+/* the strip of channels over YouTube results: which ones the library already has */
+.strip-mark { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--ok); }
+/* a look at a channel on YouTube: what it says about itself, a few lines */
+.look-about { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

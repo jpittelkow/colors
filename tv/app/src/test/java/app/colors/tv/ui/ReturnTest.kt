@@ -32,4 +32,26 @@ class ReturnTest {
         assertEquals(0 to 0, returnSpot(emptyList(), "ch5", 1, row = 2, col = 2))
         assertEquals(0 to 0, returnSpot(rows, null, null, row = 0, col = 0))  // a fresh Home
     }
+
+    @Test fun homeComesBackToTheChannelAtTheEndOfItsRow() {
+        val rows = listOf("new" to rowPlaces(listOf(1, 2, 3), false), "ch5" to rowPlaces(listOf(10, 11), true))
+        assertEquals(1 to 2, returnSpot(rows, "ch5", CHANNEL_CARD, row = 1, col = 2))
+        // The row no longer ends with its channel: the last video.
+        val plain = listOf("new" to listOf(1, 2, 3), "ch5" to listOf(10, 11))
+        assertEquals(1 to 1, returnSpot(plain, "ch5", CHANNEL_CARD, row = 1, col = 2))
+    }
+
+    @Test fun searchStartsAtTheLineHeLeft() {
+        assertEquals(0, searchStart(index = 2, onChannel = true, hasChannels = true))
+        assertEquals(1, searchStart(index = 1, onChannel = false, hasChannels = true))  // the first videos, under the channels
+        assertEquals(4, searchStart(index = 4, onChannel = false, hasChannels = true))
+        assertEquals(3, searchStart(index = 4, onChannel = false, hasChannels = false))
+    }
+
+    @Test fun channelSaysHowManyVideos() {
+        fun channel(count: Int?) = app.colors.tv.data.ChannelTile(5, "Trains", count, 0, "/p", true)
+        assertEquals("All 46 videos", channel(46).allVideos)
+        assertEquals("1 video", channel(1).allVideos)
+        assertEquals("All videos", channel(null).allVideos)  // the server did not count them
+    }
 }

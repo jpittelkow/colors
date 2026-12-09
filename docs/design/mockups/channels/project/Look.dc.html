@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>A channel you don't have yet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/kidtube/tokens.css">
+<link rel="stylesheet" href="ds/kidtube/bundle.css">
+<link rel="stylesheet" href="channels.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&amp;family=Nunito:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--brand)}
+</style>
+</helmet>
+<div class="kt-page phone" style="height: 960px">
+<div class="kt-top">
+<a class="kt-iconbtn" href="Results.dc.html" aria-label="Back" style="color: var(--ink)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<h1 class="kt-top__title">Tiny Tugboats</h1>
+</div>
+<div class="body">
+<div class="chan-head">
+<span class="kt-avatar kt-avatar--plain big-avatar th-sky" aria-hidden="true">T</span>
+<div class="kt-stack" style="gap: 8px; flex: 1; min-width: 0">
+<div class="kt-muted">On YouTube · not in your library yet</div>
+<div class="kt-row"><a class="kt-btn kt-btn--primary" href="#">Subscribe</a><a class="kt-btn" href="#" style="color: var(--ink)">Open on YouTube ↗</a></div>
+</div>
+</div>
+<p class="kt-muted" style="margin: 0">Short stories about a small tugboat and the harbor it works in. New videos on Saturdays.</p>
+<div class="kt-row for-row"><span class="kt-muted">Add for</span><div class="kt-row"><button class="kt-chip" type="button" aria-pressed="true">Sam</button><button class="kt-chip" type="button" aria-pressed="false">Alex</button></div></div>
+<p class="kt-muted" style="margin: 0">The newest 60 on YouTube. Tap a picture to watch it there first.</p>
+<div class="kt-grid">
+<sc-for list="{{videos}}" as="v" hint-placeholder-count="4">
+<div class="kt-video kt-video--big">
+<a href="#" aria-label="{{v.title}}"><div class="{{v.thumb}}"><span class="kt-thumb__time">{{v.time}}</span></div></a>
+<a class="kt-video__title linkish" href="#">{{v.title}}</a>
+<div class="kt-muted">{{v.date}}</div>
+<div class="kt-row"><a class="kt-btn kt-btn--primary" href="LookAdded.dc.html">Add</a></div>
+</div>
+</sc-for>
+</div>
+<div class="kt-row" style="justify-content: center"><button class="kt-btn" type="button">Show 60 more</button><button class="kt-btn" type="button">Load everything</button></div>
+</div>
+<nav class="kt-nav" aria-label="Sections">
+<a aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11" rx="2"></rect><path d="M8 20h8"></path></svg>Library</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M8 12.5l2.8 2.8L16.5 9.5"></path></svg>Approve</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9.5" r="2.3"></circle><path d="M3.5 19c.6-3.4 2.8-5 5.5-5s4.9 1.6 5.5 5M15 14.6c2.6-.3 4.8 1 5.5 4.4"></path></svg>Kids</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"></path><path d="M4.5 19.5h15"></path></svg>Downloads</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>Jobs</a>
+<a><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="17" r="2"></circle></svg>Settings</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+const rows = [
+["sky", "7:12", "Tugboat Tim and the very big ship", "2026-05-02"],
+["mint", "5:48", "Tim tows the lighthouse lamp", "2026-04-25"],
+["sand", "6:30", "A foggy morning in the harbor", "2026-04-18"],
+["grape", "8:02", "Tim and the lost rowing boat", "2026-04-11"]
+];
+return { videos: rows.map((r) => ({ thumb: "kt-thumb th-" + r[0], time: r[1], title: r[2], date: r[3] })) };
+}
+}
+</script>
+</body>
+</html>

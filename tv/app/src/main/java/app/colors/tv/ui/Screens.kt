@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,13 +51,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import app.colors.tv.R
 import app.colors.tv.data.Api
+import app.colors.tv.data.ApiError
 import app.colors.tv.data.Card
+import app.colors.tv.data.ChannelTile
 import app.colors.tv.data.Container
 import app.colors.tv.data.Home
 import app.colors.tv.data.Profile
 import app.colors.tv.data.TimeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,7 +85,11 @@ sealed interface Screen {
     data object Pairing : Screen
     data object Profiles : Screen
     data class Home(val profile: Profile) : Screen
-    data class Channel(val profile: Profile, val containerId: Int) : Screen
+    /**
+     * A channel's page (ADR 0047). `focusId`: the video to start on (the one he came from, out of the player);
+     * `known`: the channel as the place he came from named it, so its name and picture show while the page loads.
+     */
+    data class Channel(val profile: Profile, val containerId: Int, val focusId: Int? = null, val known: ChannelTile? = null) : Screen
     /** The menu's pages besides Home (Menu.kt). */
     data class Channels(val profile: Profile) : Screen
     /** `voice`: start listening at once (the remote's search key); `query`: what to search for (system search). */
@@ -299,7 +309,7 @@ fun HomeScreen(nav: Nav, profile: Profile) {
             }
             // Where the focus goes once the rows are in: the video it was on before, found again by row and video.
             val (backRow, backCol) = remember(h.rows.isEmpty()) {
-                returnSpot(h.rows.map { r -> r.id to r.cards.map { it.id } }, focusedRowId, focusedCardId, focusedRow, focusedCol)
+                returnSpot(h.rows.map { r -> r.id to rowPlaces(r.cards.map { it.id }, r.channel != null) }, focusedRowId, focusedCardId, focusedRow, focusedCol)
             }
             LazyColumn(
                 state = list, modifier = Modifier.fillMaxSize(), userScrollEnabled = false,
@@ -307,9 +317,18 @@ fun HomeScreen(nav: Nav, profile: Profile) {
             ) {
                 itemsIndexed(h.rows, key = { _, r -> r.id }) { ri, row ->
                     Column(Modifier.height(s(ROW_PITCH))) {
-                        BasicText(row.title.uppercase(), Modifier.padding(start = s(84)).height(s(57)),
-                            style = text(34, FontWeight.Bold, color = if (ri == focusedRow) C.Plate else C.Muted))
+                        // A channel's row carries the channel's picture in front of its name (ADR 0047).
+                        Row(Modifier.padding(start = s(84)).height(s(57)), horizontalArrangement = Arrangement.spacedBy(s(16))) {
+                            row.channel?.let { ChannelPicture(it.picture, 48, Modifier.offset(y = -s(2))) }
+                            BasicText(row.title.uppercase(), style = text(34, FontWeight.Bold, color = if (ri == focusedRow) C.Plate else C.Muted))
+                        }
                         val rowState = rememberLazyListState()
+                        // Bring the focused place into reach: its row, and in the row the second position, the one
+                        // before it cut off on the left.
+                        val reach = { ci: Int ->
+                            scope.launch { list.animateScrollToItem(ri) }
+                            scope.launch { if (ci >= 2) rowState.animateScrollToItem(ci - 2, peekPx) else rowState.animateScrollToItem(0) }
+                        }
                         // Coming back: put that row's video in reach before it is focused (as onFocus scrolls it).
                         if (!landed && ri == backRow && backCol > 0) LaunchedEffect(Unit) {
                             if (backCol >= 2) rowState.scrollToItem(backCol - 2, peekPx) else rowState.scrollToItem(0)
@@ -322,15 +341,25 @@ fun HomeScreen(nav: Nav, profile: Profile) {
                                     modifier = if (if (landed) ri == 0 && ci == 0 else ri == backRow && ci == backCol) Modifier.focusRequester(first) else Modifier,
                                     onFocus = {
                                         focusedRow = ri; focusedCol = ci; focusedRowId = row.id; focusedCardId = card.id
-                                        scope.launch { list.animateScrollToItem(ri) }
-                                        scope.launch {
-                                            // The focused card sits second, the one before it cut off on the left.
-                                            if (ci >= 2) rowState.animateScrollToItem(ci - 2, peekPx) else rowState.animateScrollToItem(0)
-                                        }
+                                        reach(ci)
                                     },
                                 )
                             }
-                            if (row.containerId != null && row.cards.size >= 30) item {
+                            // A channel's row ends with the channel itself: OK opens its page, with all its videos.
+                            val channel = row.channel
+                            if (channel != null) item(key = "channel") {
+                                val ci = row.cards.size
+                                ChannelCard(
+                                    channel, onClick = { nav.go(Screen.Channel(profile, channel.id, known = channel)) },
+                                    modifier = if (!landed && ri == backRow && ci == backCol) Modifier.focusRequester(first) else Modifier,
+                                    onFocus = {
+                                        focusedRow = ri; focusedCol = ci; focusedRowId = row.id; focusedCardId = CHANNEL_CARD
+                                        reach(ci)
+                                    },
+                                )
+                            }
+                            // A server from before ADR 0047 names no channel: the way to the rest is as it was.
+                            else if (row.containerId != null && row.cards.size >= 30) item {
                                 Pill("More", { nav.go(Screen.Channel(profile, row.containerId)) }, Modifier.padding(top = s(110)))
                             }
                         }
@@ -372,32 +401,97 @@ private fun OneMore(nav: Nav, profile: Profile, h: Home) {
 
 // ---- a channel or show (reference.md, Channel page, scrolled) --------------------------------------------------------
 
+/** Why a channel's page has no videos to show. */
+private enum class Trouble { Nothing, NoAnswer }
+
+/**
+ * A channel's page: its picture and name, then every video of it this child may watch now. The server decides
+ * which; for a channel he may not see it answers as for one with nothing, and this page then names no channel.
+ * While it loads, the shapes of the cards; when the server doesn't answer, words and a way to try again (ADR 0047).
+ */
 @Composable
-fun ChannelScreen(nav: Nav, profile: Profile, containerId: Int) {
+fun ChannelScreen(nav: Nav, profile: Profile, containerId: Int, focusId: Int? = null, known: ChannelTile? = null) {
     val s = LocalScale.current
     var page by remember { mutableStateOf<Container?>(null) }
+    var trouble by remember { mutableStateOf<Trouble?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
     val first = remember { FocusRequester() }
-    val back = rememberGridReturn()
+    val wayOut = remember { FocusRequester() }
+    val back = rememberGridReturn(focusId)
     val stamp = rememberLimitStamp(nav, profile.id)
-    LaunchedEffect(containerId, stamp) {
-        page = try { nav.api.container(containerId, profile.id) } catch (e: Exception) { nav.back(); null }
+    LaunchedEffect(containerId, stamp, attempt) {
+        try {
+            page = nav.api.container(containerId, profile.id)
+            trouble = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val nothing = e is ApiError && e.code == 404
+            when {
+                // It was showing and now there is nothing: time ran out, or a parent took it away. Home says which.
+                nothing && page != null -> nav.back()
+                nothing -> {
+                    // Nothing from the start may mean his time is up: then the time-up screen, as from Home.
+                    val time = try { nav.api.home(profile.id).time } catch (stop: CancellationException) { throw stop } catch (fail: Exception) { null }
+                    if (time != null && !time.open) nav.replace(Screen.Stopped(profile, time)) else trouble = Trouble.Nothing
+                }
+                page == null -> trouble = Trouble.NoAnswer
+                // Otherwise the page he is looking at stays; the next change asks again.
+            }
+        }
     }
     val p = page
     Box(Modifier.fillMaxSize().background(C.ChannelBg)) {
-        if (p == null) return@Box
-        BasicText(p.title, Modifier.offset(x = s(96), y = s(72)), style = text(56, playful = true))
-        val focusAt = back.focusIndex(p.cards.map { it.id })
-        LazyVerticalGrid(
-            GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(204)), state = back.grid,
-            contentPadding = PaddingValues(start = s(84), end = s(84), bottom = s(200)),
-            horizontalArrangement = Arrangement.spacedBy(s(12)), verticalArrangement = Arrangement.spacedBy(s(108)),
+        // The page's own name and picture once it is here; until then, what the place he came from called it.
+        val title = p?.title ?: known?.title
+        val picture = p?.picture ?: known?.picture
+        if (title != null && trouble != Trouble.Nothing) Row(
+            Modifier.offset(x = s(96), y = s(72)).height(s(72)).width(s(1728)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s(24)),
         ) {
-            itemsIndexed(p.cards, key = { _, c -> c.id }) { i, c ->
-                VideoCard(c, { startPlaying(nav, profile, c) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
-                    onFocus = { back.focused(i, c.id) })
+            if (picture != null) ChannelPicture(picture, 72)
+            BasicText(title, style = text(56, playful = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        when {
+            trouble == Trouble.Nothing -> Say("Nothing to watch here right now", top = 400) {
+                Pill("Back", { nav.back() }, Modifier.focusRequester(wayOut), icon = Icons.Back)
+            }
+            trouble == Trouble.NoAnswer -> Say("That didn't load", top = 370, small = "The server didn't answer. A grown-up can check it.") {
+                Pill("Try again", { trouble = null; attempt++ }, Modifier.focusRequester(wayOut), icon = Icons.Restart)
+                Pill("Back", { nav.back() }, icon = Icons.Back)
+            }
+            p == null -> for (y in listOf(216, 750)) for (x in listOf(96, 684, 1272)) CardSkeleton(Modifier.offset(x = s(x), y = s(y)))
+            else -> {
+                val focusAt = back.focusIndex(p.cards.map { it.id })
+                LazyVerticalGrid(
+                    GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(204)), state = back.grid,
+                    contentPadding = PaddingValues(start = s(84), end = s(84), bottom = s(200)),
+                    horizontalArrangement = Arrangement.spacedBy(s(12)), verticalArrangement = Arrangement.spacedBy(s(108)),
+                ) {
+                    itemsIndexed(p.cards, key = { _, c -> c.id }) { i, c ->
+                        VideoCard(c, { startPlaying(nav, profile, c) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
+                            onFocus = { back.focused(i, c.id) })
+                    }
+                }
+                LaunchedEffect(p.cards.size) { back.land(first) }
             }
         }
-        LaunchedEffect(p.cards.size) { back.land(first) }
+        // With no videos to stand on, the remote starts on the way out.
+        LaunchedEffect(trouble, attempt) { if (trouble != null) wayOut.soon() }
+    }
+}
+
+/** A page with nothing to show, or that could not be loaded: a few words, and buttons for what he can do. */
+@Composable
+private fun BoxScope.Say(big: String, top: Int, small: String? = null, buttons: @Composable RowScope.() -> Unit) {
+    val s = LocalScale.current
+    Column(
+        Modifier.align(Alignment.TopCenter).offset(y = s(top)).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s(36)),
+    ) {
+        BasicText(big, style = text(56, playful = true).copy(lineHeight = s.sp(68), textAlign = TextAlign.Center))
+        if (small != null) BasicText(small, style = text(26, color = C.Faint).copy(lineHeight = s.sp(34), textAlign = TextAlign.Center))
+        Row(horizontalArrangement = Arrangement.spacedBy(s(20)), content = buttons)
     }
 }
 

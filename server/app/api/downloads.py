@@ -15,7 +15,8 @@ ROW = (
     "j.id AS job_id, j.item_id, j.state, j.stopped, j.progress, j.error, j.created_at, j.started_at, j.finished_at, "
     "j.retry_at, j.attempts, "
     "j.bytes, i.title, i.duration_s, i.thumb_url, (i.thumb_path <> '') AS has_thumb, i.approval, "
-    "c.title AS channel, c.id AS container_id"
+    "c.title AS channel, c.id AS container_id, c.external_id AS container_external_id, "
+    "c.thumb_url AS container_thumb, c.source AS container_source"
 )
 JOIN = "FROM jobs j JOIN items i ON i.id = j.item_id JOIN containers c ON c.id = i.container_id"
 

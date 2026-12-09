@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import app.colors.tv.data.Card
+import app.colors.tv.data.ChannelTile
 import app.colors.tv.data.Profile
 import app.colors.tv.data.TimeState
 import coil3.compose.AsyncImage
@@ -201,6 +203,92 @@ fun clock(seconds: Double): String {
     val t = seconds.toLong().coerceAtLeast(0)
     val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
+
+/** The shape of a video card while its page loads: the picture and two lines of title (ADR 0031). */
+@Composable
+fun CardSkeleton(modifier: Modifier = Modifier) {
+    val s = LocalScale.current
+    val shape = C.Plate.copy(alpha = .13f)
+    Column(modifier.width(s(528))) {
+        Box(Modifier.fillMaxWidth().height(s(297)).clip(RoundedCornerShape(s(16))).background(shape))
+        Box(Modifier.padding(top = s(22)).fillMaxWidth(.8f).height(s(30)).clip(RoundedCornerShape(s(8))).background(shape))
+        Box(Modifier.padding(top = s(18)).fillMaxWidth(.52f).height(s(30)).clip(RoundedCornerShape(s(8))).background(shape))
+    }
+}
+
+// ---- channels (ADR 0047: a channel is a place you can go) ------------------------------------------------------------
+
+/** A channel's picture, round. The server sends one of the channel's videos' pictures when it has none of its own. */
+@Composable
+fun ChannelPicture(url: String, px: Int, modifier: Modifier = Modifier) {
+    val s = LocalScale.current
+    Box(modifier.size(s(px)).clip(CircleShape).background(C.Thumb)) {
+        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+}
+
+/** A channel as a button, in the player's controls: its picture, then its name. */
+@Composable
+fun ChannelPill(channel: ChannelTile, onClick: () -> Unit, modifier: Modifier = Modifier, bg: Color = C.DarkPill) {
+    val s = LocalScale.current
+    Focusable(onClick, modifier) { focused ->
+        Row(
+            Modifier.height(s(72)).widthIn(max = s(560)).clip(RoundedCornerShape(s(36))).background(if (focused) C.Plate else bg)
+                .padding(start = s(8), end = s(32)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s(14)),
+        ) {
+            ChannelPicture(channel.picture, 56)
+            BasicText(channel.title, style = text(26, FontWeight.Bold, color = if (focused) C.Rail else C.Plate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * A channel as the last card of its Home row, the footprint of a video card (reference.md, Channel card): a round
+ * picture 246 across, the name, and how many videos it has. Focused: the same light plate, dark words.
+ */
+@Composable
+fun ChannelCard(channel: ChannelTile, onClick: () -> Unit, modifier: Modifier = Modifier, onFocus: () -> Unit = {}) {
+    val s = LocalScale.current
+    Focusable(onClick, modifier.width(s(552)).height(s(426)), onFocus) { focused ->
+        Column(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(s(28))).background(if (focused) C.Plate else Color.Transparent)
+                .padding(start = s(12), top = s(24), end = s(12)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ChannelPicture(channel.picture, 246)
+            BasicText(
+                channel.title, Modifier.padding(top = s(14)).widthIn(max = s(504)),
+                style = text(44, playful = true, color = if (focused) C.OnPlate else C.Plate).copy(lineHeight = s.sp(52)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(channel.allVideos, style = text(30, color = if (focused) C.MutedOnPlate else C.Muted).copy(lineHeight = s.sp(40)))
+        }
+    }
+}
+
+/**
+ * A channel as a circle with its name under it: the Channels page, and (`small`) the channels a search found.
+ * Focused: a light ring around the picture.
+ */
+@Composable
+fun ChannelCircle(channel: ChannelTile, onClick: () -> Unit, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, small: Boolean = false) {
+    val s = LocalScale.current
+    // The ring is 8 thick; the picture sits a little inside it.
+    val width = if (small) 270 else 290; val ring = if (small) 196 else 232; val inset = if (small) 20 else 14
+    Focusable(onClick, modifier, onFocus) { focused ->
+        Column(Modifier.width(s(width)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s(if (small) 12 else 14))) {
+            Box(
+                Modifier.size(s(ring)).border(s(8), if (focused) C.Plate else Color.Transparent, CircleShape)
+                    .padding(s(inset)).clip(CircleShape).background(C.Thumb),
+            ) { AsyncImage(channel.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            BasicText(
+                channel.title, style = text(if (small) 26 else 28, FontWeight.Bold, color = if (focused) Color.White else C.Plate).copy(textAlign = TextAlign.Center),
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 // ---- profile pictures ------------------------------------------------------------------------------------------------

@@ -1,0 +1,92 @@
+/* Support styles for the parents' page artboards of the "channels everywhere" mockups.
+   Part 1 is copied from server/app/static/admin/app.css as built. Part 2 is what this feature adds to app.css.
+   Part 3 exists only so the mockups have something to show (thumbnail colours, the phone and computer frames). */
+
+/* ---- 1. As built (app.css) --------------------------------------------------------------------------------------- */
+.kt-chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.kt-chip[aria-pressed="true"]::before { content: "✓"; margin-right: 6px; font-weight: 800; }
+.kt-btn { gap: 6px; }
+.kt-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.kt-btn--sm { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.kt-tag { white-space: nowrap; }
+.kt-video__title a, .linkish { color: inherit; text-decoration: none; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-pill); overflow: hidden; }
+.seg button { border: 0; background: none; color: var(--ink); font: 700 13px var(--font-text); padding: 6px 12px; cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; gap: 6px; }
+.seg button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
+.lib-filters { justify-content: space-between; gap: 12px; }
+.lib-sum { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; }
+.for-row { gap: 8px; align-items: center; }
+.for-row > .kt-row { gap: 6px; }
+.panel { background: var(--surface-200); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.h-display { margin: 0; font-family: var(--font-display); font-size: 24px; line-height: 30px; font-weight: 600; }
+.empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-3); padding: var(--space-8) var(--space-4); background: var(--surface-200); border-radius: var(--radius-lg); }
+.big-avatar { width: 96px; height: 96px; font-size: 40px; }
+.chan-head { display: flex; gap: var(--space-4); align-items: center; }
+.vgrid { display: flex; flex-direction: column; gap: var(--space-4); }
+.kt-strip { scrollbar-width: none; }
+.kt-avatar[class*="th-"] { color: #1d2430; }
+.kt-avatar--xs { width: 26px; height: 26px; font-size: 13px; }
+.kt-skel { background: var(--surface-300); border-radius: var(--radius-sm); }
+.kt-skel--line { height: 12px; }
+.kt-skel--title { height: 16px; width: 80%; }
+.kt-skel--big { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); }
+.kt-spinner { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; display: inline-block; }
+.loading-line { display: flex; gap: var(--space-2); align-items: center; color: var(--ink-muted); font-weight: 600; }
+.kt-wordmark > span:nth-child(1) { color: #e5484d; } .kt-wordmark > span:nth-child(2) { color: #f07c2b; }
+.kt-wordmark > span:nth-child(3) { color: #e6a100; } .kt-wordmark > span:nth-child(4) { color: #2f9e52; }
+.kt-wordmark > span:nth-child(5) { color: #3f86e0; } .kt-wordmark > span:nth-child(6) { color: #8f5fd6; }
+.dl-card { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-start; background: var(--surface-200); border-radius: var(--radius-lg); padding: var(--space-3); }
+.dl-card__thumb { width: 96px; flex: none; }
+.dl-card__thumb .kt-thumb { width: 100%; }
+.dl-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.dl-card__body > .kt-bar { width: 100%; height: 8px; }
+.dl-line { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dl-stop { min-height: 36px; flex: none; margin-left: auto; }
+.dl-queue .kt-thumb { border-radius: var(--radius-sm); }
+.dl-hist { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+.dl-hist:last-child { border-bottom: 0; }
+.dl-hist > a { flex: none; width: 104px; }
+.dl-hist > a .kt-thumb { width: 100%; }
+.kid-card .kt-list__value { font-size: 13px; white-space: nowrap; }
+
+/* ---- 2. New with this feature ------------------------------------------------------------------------------------ */
+/* A channel as a link: a small round picture and its name. The same wherever a channel is named. */
+.chan-link { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 700; text-decoration: none; border-radius: 4px; }
+.chan-link > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chan-link:hover > span:last-child { color: var(--ink); text-decoration: underline; }
+.chan-link:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.chan-link__pic { width: 20px; height: 20px; font-size: 11px; }
+/* The line a channel link sits on, with what follows it (a date, a size, a TV). */
+.chan-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-width: 0; }
+/* Under a channel in the strip of a search's channels: one you already have. */
+.strip-mark { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--ok); }
+/* A big card whose picture is a link (a channel's videos on YouTube): the picture fills the card, as it does on a
+   card that is one link. */
+.kt-video--big > a { align-self: stretch; }
+.kt-video--big > a > .kt-thumb { width: 100%; }
+/* The same card with its channel under the title: the picture and title open the video, the channel its page. */
+.kt-video__body > .chan-link, .kt-list__text > .chan-link, .dl-card__body > .chan-link { align-self: flex-start; }
+.kt-list__text > .chan-line, .dl-card__body > .chan-line { align-self: stretch; }
+
+/* ---- 3. Mockup only ---------------------------------------------------------------------------------------------- */
+.th-sky { background: var(--av-sky); } .th-sun { background: var(--av-sun); } .th-coral { background: var(--av-coral); }
+.th-mint { background: var(--av-mint); } .th-grape { background: var(--av-grape); } .th-leaf { background: var(--av-leaf); }
+.th-berry { background: var(--av-berry); } .th-sand { background: var(--av-sand); }
+.is-pointed > span:last-child { color: var(--ink); text-decoration: underline; }
+.phone { width: 390px; position: relative; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
+.phone > .kt-top form { flex: 1; min-width: 0; margin: 0; }
+.phone > .kt-top--search { flex-wrap: wrap; row-gap: var(--space-2); }
+.phone > .kt-top--search .kt-top__title { flex-basis: 100%; }
+.phone > .body { flex: 1; min-height: 0; padding: 0 var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); overflow: hidden; }
+.phone > .kt-nav > a { font-size: 11px; letter-spacing: -0.01em; }
+.desk { width: 1280px; display: flex; overflow: hidden; box-sizing: border-box; }
+.side { width: 232px; flex: none; background: var(--surface-200); border-right: 1px solid var(--line); padding: 20px 12px 16px; display: flex; flex-direction: column; gap: 4px; }
+.side .kt-wordmark { font-size: 28px; line-height: 34px; padding: 4px 14px 18px; }
+.side a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: var(--radius-md); color: var(--ink-muted); font-size: 15px; font-weight: 700; text-decoration: none; }
+.side a[aria-current="page"] { background: var(--brand-soft); color: var(--brand); }
+.side a svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.side__pill { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.side__pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--control-off); }
+.desk > main { flex: 1; min-width: 0; padding: 8px 16px 16px; display: flex; flex-direction: column; gap: var(--space-6); }
+.desk .kt-top { padding: var(--space-2) 0; }
+.desk .kt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

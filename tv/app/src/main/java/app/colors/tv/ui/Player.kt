@@ -64,19 +64,21 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.colors.tv.data.Card
+import app.colors.tv.data.ChannelTile
 import app.colors.tv.data.Play
 import app.colors.tv.data.Profile
 import app.colors.tv.data.Refused
 import app.colors.tv.data.TimeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SEEK_MS = 10_000L
 private const val HIDE_AFTER_MS = 5_000L
 
 /**
  * The player (reference.md, Player). Nothing shows while a video plays; select shows the title, the bar, Back,
- * play/pause and what plays next. The server is told where we are every heartbeat and may say stop (ADR 0011).
+ * play/pause, the video's channel and what plays next. The server is told where we are every heartbeat and may say stop (ADR 0011).
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -203,6 +205,22 @@ fun PlayerScreen(nav: Nav, profile: Profile, itemId: Int, chain: Int, fromStart:
         onDispose { player.removeListener(listener) }
     }
 
+    // To this video's channel (ADR 0047). The channel's page takes the video's place, so Back from it goes where Back
+    // from the video would have. The server hears where he stopped first, so the page shows this video as far as
+    // he got; a server that is slow to answer does not hold him here.
+    var leaving by remember { mutableStateOf(false) }
+    fun toChannel(channel: ChannelTile) {
+        if (leaving) return
+        leaving = true
+        val at = player.currentPosition / 1000.0
+        player.pause()
+        scope.launch {
+            val told = launch { runCatching { nav.api.heartbeat(profile.id, itemId, at, "paused") } }
+            withTimeoutOrNull(1_500) { told.join() }
+            nav.replace(Screen.Channel(profile, channel.id, focusId = itemId, known = channel))
+        }
+    }
+
     fun show() {
         lastKey = System.currentTimeMillis()
         if (!controls) {
@@ -257,7 +275,8 @@ fun PlayerScreen(nav: Nav, profile: Profile, itemId: Int, chain: Int, fromStart:
             modifier = Modifier.fillMaxSize(),
         )
         val p = play
-        if (p != null && controls) Controls(nav, profile, p.card, time, position, duration, playing, next, playButton,
+        if (p != null && controls) Controls(nav, profile, p.card, p.channel, time, position, duration, playing, next, playButton,
+            onChannel = ::toChannel,
             onPlayPause = { if (player.isPlaying) player.pause() else player.play(); lastKey = System.currentTimeMillis() },
             onStartOver = { player.seekTo(0); player.play(); lastKey = System.currentTimeMillis() },
             onTimeline = { onTimeline = it },
@@ -272,8 +291,8 @@ fun PlayerScreen(nav: Nav, profile: Profile, itemId: Int, chain: Int, fromStart:
 
 @Composable
 private fun Controls(
-    nav: Nav, profile: Profile, card: Card, time: TimeState?, position: Double, duration: Double, playing: Boolean,
-    next: List<Card>, playButton: FocusRequester, onPlayPause: () -> Unit, onStartOver: () -> Unit, onTimeline: (Boolean) -> Unit,
+    nav: Nav, profile: Profile, card: Card, channel: ChannelTile?, time: TimeState?, position: Double, duration: Double, playing: Boolean,
+    next: List<Card>, playButton: FocusRequester, onChannel: (ChannelTile) -> Unit, onPlayPause: () -> Unit, onStartOver: () -> Unit, onTimeline: (Boolean) -> Unit,
     onFocusMove: () -> Unit,
 ) {
     val s = LocalScale.current
@@ -321,6 +340,8 @@ private fun Controls(
                         Pill("Back", { nav.back() }, icon = Icons.Back, bg = C.PlayerPill)
                         Pill("Start over", onStartOver, icon = Icons.Restart, bg = C.PlayerPill)
                     }
+                    // The channel this video is from, at the right of the buttons: OK opens its page.
+                    if (channel != null) ChannelPill(channel, { onChannel(channel) }, Modifier.align(Alignment.TopEnd).offset(x = -s(96), y = s(780)), bg = C.PlayerPill)
                     Focusable(onPlayPause, Modifier.align(Alignment.TopCenter).offset(y = s(768)).focusRequester(playButton), onFocus = onFocusMove) { focused ->
                         Box(
                             Modifier.size(s(96)).clip(CircleShape).background(C.Red)

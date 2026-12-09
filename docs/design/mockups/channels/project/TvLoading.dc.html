@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The channel page while it loads</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="tv" style="width: 1920px; height: 1080px; background: #362b7a" aria-busy="true">
+<h1 class="tvhead" style="margin: 0"><span class="tvpic cp-sky" aria-hidden="true">L</span>Little Rail Yard</h1>
+<div class="tvskel" style="left: 96px; top: 216px" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="tvskel" style="left: 684px; top: 216px" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="tvskel" style="left: 1272px; top: 216px" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="tvskel" style="left: 96px; top: 750px" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="tvskel" style="left: 684px; top: 750px" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="tvskel" style="left: 1272px; top: 750px" aria-hidden="true"><i></i><i></i><i></i></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

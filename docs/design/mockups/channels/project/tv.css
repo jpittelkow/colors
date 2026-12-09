@@ -1,0 +1,116 @@
+/* Support styles for the TV artboards of the "channels everywhere" mockups.
+   Part 1 is the TV as built (tv/app/src/main/java/app/colors/tv/ui/Theme.kt and Parts.kt; docs/design/reference.md).
+   Part 2 is what this feature adds. Part 3 exists only so the mockups have something to show (made-up thumbnails).
+   Every size is in pixels of a 1920x1080 screen, as in the app. */
+
+/* ---- 1. As built ------------------------------------------------------------------------------------------------- */
+.tv { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0f0f0f; color: #f1f1f1; font-family: "Roboto", system-ui, sans-serif; font-size: 24px; line-height: 1.3; }
+.tv *, .tv *::before, .tv *::after { box-sizing: border-box; }
+.tv .abs { position: absolute; }
+.tv .play { font-family: "Fredoka", "Nunito", system-ui, sans-serif; }
+.tv svg.scenery { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+
+/* The name, one colour per letter (ADR 0038). */
+.tvword { font-family: "Fredoka", "Nunito", system-ui, sans-serif; font-weight: 700; line-height: 1.15; }
+.tvword > span:nth-child(1) { color: #ff5a5f; } .tvword > span:nth-child(2) { color: #ff9f1c; }
+.tvword > span:nth-child(3) { color: #ffd23f; } .tvword > span:nth-child(4) { color: #5cd65c; }
+.tvword > span:nth-child(5) { color: #4da3ff; } .tvword > span:nth-child(6) { color: #b57bff; }
+
+/* A video card: thumbnail 528x297, a two-line title; focused, a light plate 12 px past the thumbnail. */
+.tvcard { position: absolute; width: 552px; height: 426px; border-radius: 28px; padding: 12px; }
+.tvcard.on { background: #f1f1f1; }
+.tvthumb { position: relative; width: 528px; height: 297px; border-radius: 16px; overflow: hidden; background: #2a2a2a; }
+.tvthumb .len { position: absolute; right: 12px; bottom: 14px; padding: 0 8px; border-radius: 6px; background: rgb(0 0 0 / .62); color: #ffffff; font-weight: 500; font-size: 24px; line-height: 32px; }
+.tvthumb .seen { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: rgb(255 255 255 / .35); }
+.tvthumb .seen > i { display: block; height: 100%; background: #ff0033; }
+.tvtitle { margin-top: 14px; width: 528px; font-weight: 700; font-size: 34px; line-height: 48px; color: #f1f1f1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tvcard.on .tvtitle { color: #0f0f0f; }
+
+/* A row's name on Home and under the player's controls. */
+.tvlabel { position: absolute; height: 57px; display: flex; align-items: flex-start; gap: 16px; font-weight: 700; font-size: 34px; line-height: 44px; color: #9f9ea6; text-transform: uppercase; white-space: nowrap; }
+.tvlabel.on { color: #f1f1f1; }
+
+/* Pills: 72 tall, dark; light with indigo words when focused. */
+.tvpill { position: absolute; height: 72px; padding: 0 36px; border-radius: 36px; background: #1a1a36; color: #f1f1f1; display: inline-flex; align-items: center; gap: 12px; font-weight: 700; font-size: 26px; white-space: nowrap; text-decoration: none; }
+.tvpill svg { width: 34px; height: 34px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tvpill.player { background: #2b2b27; }
+.tvpill.on { background: #f1f1f1; color: #1a0059; }
+
+/* The timer: a ring and the minutes left. */
+.tvtimer { position: absolute; height: 64px; padding: 0 22px 0 10px; border-radius: 32px; background: rgb(26 26 54 / .92); display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 28px; }
+.tvtimer svg { width: 44px; height: 44px; }
+
+/* A QR code for grown-ups (drawn as a stand-in). */
+.tvqr { position: relative; border-radius: 24px; background: #ffffff repeating-conic-gradient(#1a0059 0 25%, #ffffff 0 50%) 50% 50% / 18px 18px; border: 8px solid #ffffff; }
+.tvqr > i { position: absolute; width: 34%; height: 34%; background: #1a0059; box-shadow: inset 0 0 0 5px #1a0059, inset 0 0 0 10px #ffffff; outline: 4px solid #ffffff; }
+.tvqr > i:nth-child(1) { left: 0; top: 0; } .tvqr > i:nth-child(2) { right: 0; top: 0; } .tvqr > i:nth-child(3) { left: 0; bottom: 0; }
+.tvbadge { position: absolute; width: 168px; padding: 14px 0; border-radius: 24px; background: rgb(11 11 11 / .7); display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; }
+
+/* The side menu: the profile, the six pages, the grown-ups' code. */
+.tvrail { position: absolute; left: 0; top: 0; width: 176px; height: 1080px; background: #1a0059; padding-top: 34px; display: flex; flex-direction: column; align-items: center; }
+.tvrail .who { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 24px; font-weight: 500; margin-bottom: 22px; }
+.tvrail .who .tvpic { width: 108px; height: 108px; margin: 14px; font-size: 48px; }
+.tvrail .m { width: 176px; height: 100px; padding: 0 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 19px; line-height: 22px; font-weight: 500; color: rgb(241 241 241 / .78); text-align: center; }
+.tvrail .m > i { width: 60px; height: 60px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.tvrail .m svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tvrail .m.here { color: #ffffff; font-weight: 700; }
+.tvrail .m.here > i { background: rgb(255 255 255 / .16); }
+.tvrail .grown { margin-top: auto; margin-bottom: 30px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+
+/* A round picture: a profile, or a channel (its letter until the picture is in). */
+.tvpic { flex: none; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: "Fredoka", "Nunito", system-ui, sans-serif; font-weight: 700; color: #1d2430; background: #6c67a6; }
+
+/* A channel as a circle with its name under it: the Channels page as built, and now the top of Search. */
+.tvround { position: absolute; width: 270px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; text-decoration: none; }
+.tvround .ring { width: 196px; height: 196px; border-radius: 50%; border: 8px solid transparent; padding: 12px; }
+.tvround .ring > .tvpic { width: 100%; height: 100%; font-size: 76px; }
+.tvround.on .ring { border-color: #f1f1f1; }
+.tvround .name { font-weight: 700; font-size: 26px; line-height: 32px; color: #f1f1f1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tvround.on .name { color: #ffffff; }
+
+/* ---- 2. New with this feature ------------------------------------------------------------------------------------ */
+/* The channel as a button in the player's controls: its round picture, then its name. */
+.tvpill.chan { padding: 0 32px 0 8px; gap: 14px; max-width: 560px; }
+.tvpill.chan .tvpic { width: 56px; height: 56px; font-size: 28px; }
+.tvpill.chan > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+/* A row's name with its channel's picture in front. */
+.tvlabel .tvpic { width: 48px; height: 48px; font-size: 24px; margin-top: -2px; }
+
+/* The channel itself as the last card of its row: the footprint of a video card (reference.md, Channel card). */
+.tvchan { position: absolute; width: 552px; height: 426px; border-radius: 28px; padding: 24px 12px 0; display: flex; flex-direction: column; align-items: center; text-align: center; color: #f1f1f1; text-decoration: none; }
+.tvchan .tvpic { width: 246px; height: 246px; font-size: 110px; }
+.tvchan .name { margin-top: 14px; max-width: 504px; font-family: "Fredoka", "Nunito", system-ui, sans-serif; font-weight: 600; font-size: 44px; line-height: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvchan .sub { font-size: 30px; line-height: 40px; color: #9f9ea6; }
+.tvchan.on { background: #f1f1f1; color: #0f0f0f; }
+.tvchan.on .sub { color: #4a4950; }
+
+/* The channel page's header: picture 72 across, the name in the playful face. */
+.tvhead { position: absolute; left: 96px; top: 72px; height: 72px; display: flex; align-items: center; gap: 24px; font-family: "Fredoka", "Nunito", system-ui, sans-serif; font-weight: 600; font-size: 56px; line-height: 72px; white-space: nowrap; }
+.tvhead .tvpic { width: 72px; height: 72px; font-size: 34px; }
+
+/* While a page loads: the shapes of what is coming. */
+.tvskel { position: absolute; width: 528px; }
+.tvskel > i { display: block; border-radius: 16px; background: rgb(241 241 241 / .13); }
+.tvskel > i:nth-child(1) { height: 297px; }
+.tvskel > i:nth-child(2) { height: 30px; width: 80%; margin-top: 22px; border-radius: 8px; }
+.tvskel > i:nth-child(3) { height: 30px; width: 52%; margin-top: 18px; border-radius: 8px; }
+
+/* A page with nothing to show, or that could not be loaded: a few words and the way out. */
+.tvsay { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 36px; text-align: center; }
+.tvsay .big { font-family: "Fredoka", "Nunito", system-ui, sans-serif; font-weight: 600; font-size: 56px; line-height: 68px; }
+.tvsay .small { font-size: 26px; line-height: 34px; color: #c9c7e6; }
+.tvsay .row { display: flex; gap: 20px; }
+.tvsay .tvpill { position: static; }
+
+/* ---- 3. Mockup only ---------------------------------------------------------------------------------------------- */
+.cp-sky { background: #a9cdf5; } .cp-sun { background: #ffd96b; } .cp-coral { background: #f4a983; } .cp-mint { background: #9fdfc4; }
+.cp-grape { background: #bdb5f5; } .cp-leaf { background: #b4e09c; } .cp-berry { background: #f5a9c9; } .cp-sand { background: #e8d3a8; }
+.sc-a { background: radial-gradient(circle at 80% 24%, #fff3c4 0 7%, transparent 7.5%), linear-gradient(#9fd0f0 0 60%, #f3f7fa 60%); }
+.sc-b { background: radial-gradient(circle at 22% 30%, #ffe08a 0 9%, transparent 9.5%), linear-gradient(#f39a6b 0 55%, #6b4f8f 55%); }
+.sc-c { background: radial-gradient(ellipse at 50% 100%, #3f8f5a 0 45%, transparent 45.5%), linear-gradient(#bfe6f2, #e9f6e4); }
+.sc-d { background: radial-gradient(circle at 70% 35%, #ffffff 0 5%, transparent 5.5%), linear-gradient(#27356b 0 62%, #1b2247 62%); }
+.sc-e { background: radial-gradient(ellipse at 30% 100%, #e0b25a 0 40%, transparent 40.5%), linear-gradient(#f7d9a8, #f2b88a); }
+.sc-f { background: radial-gradient(circle at 50% 40%, #ff8fa3 0 12%, transparent 12.5%), linear-gradient(#ffe3ea 0 70%, #f6b6c4 70%); }
+.sc-g { background: radial-gradient(ellipse at 75% 100%, #2f6f9f 0 50%, transparent 50.5%), linear-gradient(#a8dcd0, #d8f0e6); }
+.sc-h { background: radial-gradient(circle at 30% 30%, #ffffff 0 6%, transparent 6.5%), linear-gradient(#c7b8f2 0 58%, #8f7fd0 58%); }

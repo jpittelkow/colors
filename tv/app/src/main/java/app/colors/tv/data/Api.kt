@@ -96,6 +96,7 @@ class Api(context: Context) {
                     id = r.getString("id"),
                     title = r.getString("title"),
                     containerId = if (r.has("container_id")) r.getInt("container_id") else null,
+                    channel = r.optJSONObject("channel")?.let(::channel),
                     cards = r.getJSONArray("cards").objects().map(::card),
                 )
             },
@@ -104,15 +105,13 @@ class Api(context: Context) {
 
     suspend fun container(id: Int, profileId: Int): Container {
         val o = call("GET", "/container/$id?profile_id=$profileId") as JSONObject
-        return Container(o.getInt("id"), o.getString("title"), o.getJSONArray("cards").objects().map(::card))
+        return Container(o.getInt("id"), o.getString("title"), o.getJSONArray("cards").objects().map(::card),
+            picture = o.optString("picture").takeIf { it.isNotEmpty() }?.let(::url))
     }
 
     /** The menu's Channels page: every channel with something to watch now. */
     suspend fun channels(profileId: Int): List<ChannelTile> =
-        (call("GET", "/channels?profile_id=$profileId") as JSONObject).getJSONArray("channels").objects().map {
-            ChannelTile(it.getInt("id"), it.getString("title"), it.optInt("count"), it.optInt("unwatched"),
-                url(it.getString("picture")), it.optBoolean("round"))
-        }
+        (call("GET", "/channels?profile_id=$profileId") as JSONObject).getJSONArray("channels").objects().map(::channel)
 
     /** One of the menu's lists: "recent", "picked" or "new". */
     suspend fun shelf(kind: String, profileId: Int): Container {
@@ -120,11 +119,11 @@ class Api(context: Context) {
         return Container(0, o.getString("title"), o.getJSONArray("cards").objects().map(::card))
     }
 
-    /** Search this child's own library (titles and channels); never YouTube. */
-    suspend fun search(query: String, profileId: Int): List<Card> {
+    /** Search this child's own library (titles and channels); never YouTube. Channels whose name matches come first. */
+    suspend fun search(query: String, profileId: Int): Found {
         val q = java.net.URLEncoder.encode(query, "UTF-8")
         val o = call("GET", "/search?profile_id=$profileId&q=$q") as JSONObject
-        return o.getJSONArray("cards").objects().map(::card)
+        return Found(o.optJSONArray("channels")?.objects()?.map(::channel).orEmpty(), o.getJSONArray("cards").objects().map(::card))
     }
 
     /** A code that changes when this child's limits or today's parent actions change: reload when it does. */
@@ -156,6 +155,7 @@ class Api(context: Context) {
             heartbeatS = o.optInt("heartbeat_s", 15),
             time = time(o.getJSONObject("time")),
             audio = o.optJSONObject("audio")?.let { Audio(it.optDouble("gain_db", 0.0).toFloat(), it.optBoolean("compress", true)) },
+            channel = o.optJSONObject("channel")?.let(::channel),
         )
     }
 
@@ -181,6 +181,12 @@ class Api(context: Context) {
         containerTitle = o.optString("container_title"), durationS = o.optDouble("duration_s", 0.0),
         remainingS = o.optDouble("remaining_s", 0.0), positionS = o.optDouble("position_s", 0.0),
         watched = o.optBoolean("watched"), thumb = url(o.getString("thumb")),
+    )
+
+    /** A channel as the server names it (ADR 0047). An older server names none, and the app then offers none. */
+    private fun channel(o: JSONObject) = ChannelTile(
+        id = o.getInt("id"), title = o.getString("title"), count = if (o.isNull("count")) null else o.getInt("count"),
+        unwatched = o.optInt("unwatched"), picture = url(o.getString("picture")), round = o.optBoolean("round"),
     )
 
     private fun time(o: JSONObject) = TimeState(
@@ -210,7 +216,8 @@ data class Card(
     val remainingS: Double, val positionS: Double, val watched: Boolean, val thumb: String,
 )
 
-data class Row(val id: String, val title: String, val containerId: Int?, val cards: List<Card>)
+/** A row on Home. `channel`: the row is one channel's, so its name carries the picture and it ends with the channel. */
+data class Row(val id: String, val title: String, val containerId: Int?, val cards: List<Card>, val channel: ChannelTile? = null)
 
 data class TimeState(
     val open: Boolean, val reason: String, val limited: Boolean, val leftS: Double?, val showTimer: Boolean,
@@ -222,10 +229,23 @@ data class TimeState(
 
 data class Home(val profile: Profile, val time: TimeState, val lastPick: Boolean, val rows: List<Row>)
 
-data class Container(val id: Int, val title: String, val cards: List<Card>)
+/** A page of videos. `picture`: a channel's page says its picture. */
+data class Container(val id: Int, val title: String, val cards: List<Card>, val picture: String? = null)
 
-/** A channel on the Channels page. `round` = the channel's own picture; otherwise its newest video's. */
-data class ChannelTile(val id: Int, val title: String, val count: Int, val unwatched: Int, val picture: String, val round: Boolean)
+/**
+ * A channel wherever the server names one: the Channels page, a Home row, search, the player (ADR 0047).
+ * `round` = the channel's own picture; otherwise one of its videos'. `count`: how many videos it has for this child
+ * now; null where the server did not count them.
+ */
+data class ChannelTile(val id: Int, val title: String, val count: Int?, val unwatched: Int, val picture: String, val round: Boolean) {
+    /** The line under the name where a Home row ends with its channel. */
+    val allVideos get() = when (count) { null -> "All videos"; 1 -> "1 video"; else -> "All $count videos" }
+}
+
+/** What a search found: the channels whose own name matches, then the videos. */
+data class Found(val channels: List<ChannelTile>, val cards: List<Card>) {
+    val nothing get() = channels.isEmpty() && cards.isEmpty()
+}
 
 data class Segment(val startS: Double, val endS: Double)
 
@@ -233,7 +253,7 @@ data class UpNext(val autoplayN: Int, val between: Boolean, val cards: List<Card
 
 data class Play(
     val card: Card, val streamUrl: String, val resumeS: Double, val skip: List<Segment>, val heartbeatS: Int,
-    val time: TimeState, val audio: Audio? = null,
+    val time: TimeState, val audio: Audio? = null, val channel: ChannelTile? = null,
 )
 
 /** Evening out the volume (ADR 0041): turn this video up or down by `gainDb`, and soften loud moments. Null = off. */

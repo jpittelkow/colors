@@ -45,10 +45,11 @@ class GridReturn internal constructor(
     }
 }
 
+/** `startId`: the item to focus the first time the page shows (the video he came from), if it is on the page. */
 @Composable
-fun rememberGridReturn(): GridReturn {
+fun rememberGridReturn(startId: Int? = null): GridReturn {
     val grid = rememberLazyGridState()
-    val id = rememberSaveable { mutableStateOf<Int?>(null) }
+    val id = rememberSaveable { mutableStateOf(startId) }
     val index = rememberSaveable { mutableIntStateOf(0) }
     return remember { GridReturn(grid, id, index) }
 }

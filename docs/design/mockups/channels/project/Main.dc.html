@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Player: the channel is a button</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="tv" style="width: 1920px; height: 1080px">
+<div class="abs sc-a" style="inset: 0"></div>
+<div class="abs" style="inset: 0; background: rgb(11 11 11 / .78)"></div>
+
+<div class="abs" style="left: 96px; top: 96px; width: 1100px">
+<h1 class="play" style="margin: 0; font-size: 56px; line-height: 72px; font-weight: 700">Steam trains in the snow</h1>
+<div style="margin-top: 16px; font-size: 24px; line-height: 32px">Little Rail Yard</div>
+</div>
+
+<div class="tvtimer" style="right: 240px; top: 96px"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18.5" fill="none" stroke="#3b3a66" stroke-width="7"></circle><path d="M22 3.5a18.5 18.5 0 0 1 17.6 24.2" fill="none" stroke="#ffc233" stroke-width="7" stroke-linecap="round"></path></svg>18 min</div>
+<div class="tvbadge" style="right: 40px; top: 40px">
+<span class="tvword" style="font-size: 36px" role="img" aria-label="colors"><span aria-hidden="true">c</span><span aria-hidden="true">o</span><span aria-hidden="true">l</span><span aria-hidden="true">o</span><span aria-hidden="true">r</span><span aria-hidden="true">s</span></span>
+<div class="tvqr" style="width: 128px; height: 128px" role="img" aria-label="QR code for grown-ups"><i></i><i></i><i></i></div>
+<span>Grown-ups</span>
+</div>
+
+<div class="abs" style="left: 96px; top: 664px; font-size: 22px">4:10</div>
+<div class="abs" style="right: 96px; top: 664px; font-size: 22px">12:04</div>
+<div class="abs" style="left: 96px; top: 726px; width: 1728px; height: 8px; border-radius: 4px; background: #5b5a58; overflow: hidden"><div style="width: 34.6%; height: 100%; background: #f1f1f1"></div></div>
+
+<span class="tvpill player" style="left: 96px; top: 780px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"></path></svg>Back</span>
+<span class="tvpill player" style="left: 300px; top: 780px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.05-4.95M5 4v3.6h3.6"></path></svg>Start over</span>
+
+<div class="abs" style="left: 912px; top: 768px; width: 96px; height: 96px; border-radius: 50%; background: #ff0033; border: 3px solid rgb(241 241 241 / .6); display: flex; align-items: center; justify-content: center; gap: 12px" role="img" aria-label="Pause">
+<span style="width: 18px; height: 52px; border-radius: 5px; background: #ffffff"></span><span style="width: 18px; height: 52px; border-radius: 5px; background: #ffffff"></span>
+</div>
+
+<a class="tvpill player chan on" href="TvChannel.dc.html" style="right: 96px; top: 780px"><span class="tvpic cp-sky" aria-hidden="true">L</span><span>Little Rail Yard</span></a>
+
+<div class="tvlabel on" style="left: 96px; top: 918px">More Little Rail Yard</div>
+<div class="tvcard" style="left: 84px; top: 975px"><div class="tvthumb sc-b"><span class="len">21:30</span></div></div>
+<div class="tvcard" style="left: 684px; top: 975px"><div class="tvthumb sc-d"><span class="len">9:48</span></div></div>
+<div class="tvcard" style="left: 1284px; top: 975px"><div class="tvthumb sc-g"><span class="len">6:15</span></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

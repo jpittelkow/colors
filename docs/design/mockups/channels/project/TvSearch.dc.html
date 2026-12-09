@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search finds channels too</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="tv" style="width: 1920px; height: 1080px">
+<svg class="scenery" viewBox="0 0 1920 1080" aria-hidden="true">
+<g fill="#42414a"><ellipse cx="1556" cy="140" rx="105" ry="39"></ellipse><ellipse cx="1496" cy="119" rx="57" ry="39"></ellipse><ellipse cx="1586" cy="104" rx="69" ry="48"></ellipse><ellipse cx="1649" cy="128" rx="48" ry="30"></ellipse></g>
+<path fill="#7f00bf" d="M0 700C60 690 110 690 156 700C240 650 300 610 420 624C520 600 600 640 700 668C780 690 840 700 900 720L0 720Z"></path>
+<path fill="#7f00bf" d="M1384 720C1480 690 1560 690 1640 668C1740 640 1820 628 1920 632L1920 720Z"></path>
+<rect x="0" y="718" width="1920" height="362" fill="#2c2580"></rect>
+</svg>
+<span class="tvword abs" style="right: 104px; top: 66px; font-size: 60px" role="img" aria-label="colors"><span aria-hidden="true">c</span><span aria-hidden="true">o</span><span aria-hidden="true">l</span><span aria-hidden="true">o</span><span aria-hidden="true">r</span><span aria-hidden="true">s</span></span>
+
+<div class="abs" style="left: 260px; top: 66px; width: 1120px; height: 96px; border-radius: 48px; background: #f1f1f1; padding: 0 36px; display: flex; align-items: center; gap: 20px; color: #0f0f0f; font-size: 36px; font-weight: 500">
+<svg viewBox="0 0 24 24" aria-hidden="true" style="width: 44px; height: 44px; fill: none; stroke: #1a0059; stroke-width: 2.2; stroke-linecap: round"><path d="M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 0 1 0 -13zM15.4 15.4L20 20"></path></svg>
+<span>rail</span>
+</div>
+<div class="abs" style="left: 1404px; top: 66px; width: 96px; height: 96px; border-radius: 50%; background: #ff0033; border: 3px solid rgb(241 241 241 / .6); display: flex; align-items: center; justify-content: center" role="img" aria-label="Microphone">
+<svg viewBox="0 0 24 24" aria-hidden="true" style="width: 48px; height: 48px; fill: none; stroke: #ffffff; stroke-width: 2.2; stroke-linecap: round"><path d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3zM6 11a6 6 0 0 0 12 0M12 17v3.5M8.5 20.5h7"></path></svg>
+</div>
+
+<a class="tvround on" href="TvChannel.dc.html" style="left: 248px; top: 200px"><span class="ring"><span class="tvpic cp-sky" aria-hidden="true">L</span></span><span class="name">Little Rail Yard</span></a>
+<div class="tvround" style="left: 518px; top: 200px"><span class="ring"><span class="tvpic cp-coral" aria-hidden="true">R</span></span><span class="name">Rail Tales</span></div>
+
+<div class="tvcard" style="left: 248px; top: 470px"><div class="tvthumb sc-b"><span class="seen"><i style="width: 100%"></i></span><span class="len">21:30</span></div><div class="tvtitle">Freight trains at the crossing</div></div>
+<div class="tvcard" style="left: 844px; top: 470px"><div class="tvthumb sc-a"><span class="seen"><i style="width: 34.6%"></i></span><span class="len">12:04</span></div><div class="tvtitle">Steam trains in the snow</div></div>
+<div class="tvcard" style="left: 1440px; top: 470px"><div class="tvthumb sc-f"><span class="len">2:44</span></div><div class="tvtitle">The monorail song</div></div>
+<div class="tvcard" style="left: 248px; top: 936px"><div class="tvthumb sc-d"><span class="len">9:48</span></div></div>
+<div class="tvcard" style="left: 844px; top: 936px"><div class="tvthumb sc-c"><span class="len">7:31</span></div></div>
+<div class="tvcard" style="left: 1440px; top: 936px"><div class="tvthumb sc-g"><span class="len">6:15</span></div></div>
+
+<nav class="tvrail" aria-label="Menu">
+<div class="who"><span class="tvpic cp-mint" aria-hidden="true">S</span>Sam</div>
+<div class="m"><i><svg viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor; stroke: none"><path d="M12 3.2l8.6 7.6h-2.3v9.4h-4.6v-6.2h-3.4v6.2H5.7v-9.4H3.4z"></path></svg></i>Home</div>
+<div class="m here"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 0 1 0 -13zM15.4 15.4L20 20"></path></svg></i>Search</div>
+<div class="m"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1 -1.5 1.5h-15a1.5 1.5 0 0 1 -1.5 -1.5v-9a1.5 1.5 0 0 1 1.5 -1.5zM8.5 3l3.5 3.5 3.5-3.5"></path></svg></i>Channels</div>
+<div class="m"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.3 12a7.7 7.7 0 1 0 2.25-5.45M4.3 3.6v3.3h3.3M12 8v4.3l2.9 1.8"></path></svg></i>Recently watched</div>
+<div class="m"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.55 5.2 5.75.83-4.15 4.05.98 5.72-5.13-2.7-5.13 2.7.98-5.72-4.15-4.05 5.75-.83z"></path></svg></i>Recommended</div>
+<div class="m"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8v5M12 16.2v5M2.8 12h5M16.2 12h5M5.5 5.5l3.3 3.3M15.2 15.2l3.3 3.3M5.5 18.5l3.3-3.3M15.2 8.8l3.3-3.3"></path></svg></i>New</div>
+<div class="grown"><div class="tvqr" style="width: 116px; height: 116px" role="img" aria-label="QR code for grown-ups"><i></i><i></i><i></i></div>Grown-ups</div>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

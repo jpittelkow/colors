@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The channel page, come from the player</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="tv" style="width: 1920px; height: 1080px; background: #362b7a">
+<h1 class="tvhead" style="margin: 0"><span class="tvpic cp-sky" aria-hidden="true">L</span>Little Rail Yard</h1>
+
+<div class="tvcard" style="left: 84px; top: 204px"><div class="tvthumb sc-b"><span class="seen"><i style="width: 100%"></i></span><span class="len">21:30</span></div><div class="tvtitle">Freight trains at the crossing</div></div>
+<a class="tvcard on" href="Main.dc.html" style="left: 672px; top: 204px; text-decoration: none"><div class="tvthumb sc-a"><span class="seen"><i style="width: 34.6%"></i></span><span class="len">12:04</span></div><div class="tvtitle">Steam trains in the snow</div></a>
+<div class="tvcard" style="left: 1260px; top: 204px"><div class="tvthumb sc-d"><span class="len">9:48</span></div><div class="tvtitle">A day at the train museum</div></div>
+
+<div class="tvcard" style="left: 84px; top: 738px"><div class="tvthumb sc-g"><span class="len">6:15</span></div><div class="tvtitle">The little engine goes to the sea</div></div>
+<div class="tvcard" style="left: 672px; top: 738px"><div class="tvthumb sc-e"><span class="len">4:52</span></div><div class="tvtitle">How a turntable turns</div></div>
+<div class="tvcard" style="left: 1260px; top: 738px"><div class="tvthumb sc-h"><span class="len">15:20</span></div><div class="tvtitle">Night trains</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

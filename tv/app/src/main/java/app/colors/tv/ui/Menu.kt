@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -52,16 +53,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import app.colors.tv.data.ChannelTile
 import app.colors.tv.data.Container
+import app.colors.tv.data.Found
 import app.colors.tv.data.Profile
 import app.colors.tv.data.TimeState
-import coil3.compose.AsyncImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -78,7 +77,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import app.colors.tv.data.Card
 import kotlinx.coroutines.delay
 
 /** The pages in the side menu. Home is the rows; the rest are whole lists (server: /channels, /shelf/<kind>). */
@@ -202,19 +200,8 @@ fun ChannelsScreen(nav: Nav, profile: Profile) {
         ) {
             itemsIndexed(t, key = { _, c -> c.id }) { i, c ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    Focusable({ nav.go(Screen.Channel(profile, c.id)) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
-                        onFocus = { back.focused(i, c.id) }) { focused ->
-                        Column(Modifier.width(s(290)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s(14))) {
-                            Box(
-                                Modifier.size(s(232)).border(s(8), if (focused) C.Plate else Color.Transparent, CircleShape)
-                                    .padding(s(14)).clip(CircleShape).background(C.Thumb),
-                            ) { AsyncImage(c.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                            BasicText(
-                                c.title, style = text(28, FontWeight.Bold, color = if (focused) Color.White else C.Plate).copy(textAlign = TextAlign.Center),
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    ChannelCircle(c, { nav.go(Screen.Channel(profile, c.id, known = c)) }, if (i == focusAt) Modifier.focusRequester(first) else Modifier,
+                        onFocus = { back.focused(i, c.id) })
                 }
             }
         }
@@ -267,7 +254,7 @@ fun SearchScreen(nav: Nav, profile: Profile, voice: Boolean = false, query0: Str
     var field by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     val query = field.text
     var results by remember { mutableStateOf(back?.results) }
-    var col by remember { mutableIntStateOf((back?.index ?: 0) % 3) }
+    var col by remember { mutableIntStateOf(back?.let { if (it.onChannel) it.index else it.index % 3 } ?: 0) }
     val box = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
     val played = remember { FocusRequester() }
@@ -325,7 +312,9 @@ fun SearchScreen(nav: Nav, profile: Profile, voice: Boolean = false, query0: Str
             askMic.launch(Manifest.permission.RECORD_AUDIO)
         else listenNow()
     }
-    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = back?.index?.let { it - it % 3 } ?: 0)
+    val grid = rememberLazyGridState(
+        initialFirstVisibleItemIndex = back?.let { searchStart(it.index, it.onChannel, it.results?.channels?.isNotEmpty() == true) } ?: 0,
+    )
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     // Ask once typing (or speaking) pauses, not on every letter; again when a limit changes what fits.
@@ -333,10 +322,10 @@ fun SearchScreen(nav: Nav, profile: Profile, voice: Boolean = false, query0: Str
     LaunchedEffect(query, stamp) {
         if (query.isBlank()) { results = null; return@LaunchedEffect }
         delay(350)
-        results = try { nav.api.search(query, profile.id) } catch (e: Exception) { emptyList() }
+        results = try { nav.api.search(query, profile.id) } catch (e: Exception) { Found(emptyList(), emptyList()) }
     }
     LaunchedEffect(results) {
-        if (heard && results != null) { heard = false; if (results!!.isNotEmpty()) { keyboard?.hide(); firstResult.soon() } }
+        if (heard && results != null) { heard = false; if (!results!!.nothing) { keyboard?.hide(); firstResult.soon() } }
     }
     MenuFrame(nav, profile, Menu.Search, menuWanted = col == 0, time = null) {
         Row(
@@ -358,7 +347,7 @@ fun SearchScreen(nav: Nav, profile: Profile, voice: Boolean = false, query0: Str
                             when {
                                 e.key == Key.DirectionDown -> {
                                     keyboard?.hide()
-                                    if (results.isNullOrEmpty()) false else runCatching { firstResult.requestFocus() }.isSuccess
+                                    if (results?.nothing != false) false else runCatching { firstResult.requestFocus() }.isSuccess
                                 }
                                 e.key == Key.DirectionLeft && field.selection.start == 0 -> focus.moveFocus(FocusDirection.Left)
                                 e.key == Key.DirectionRight && field.selection.end == field.text.length -> runCatching { mic.requestFocus() }.isSuccess
@@ -383,16 +372,29 @@ fun SearchScreen(nav: Nav, profile: Profile, voice: Boolean = false, query0: Str
         val r = results
         when {
             r == null -> Empty("Press the red mic and say it, or type.")
-            r.isEmpty() -> Empty("Nothing found for “$query”.")
+            r.nothing -> Empty("Nothing found for “$query”.")
             else -> LazyVerticalGrid(
-                GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(210)), state = grid,
+                GridCells.Fixed(3), Modifier.fillMaxSize().padding(top = s(if (r.channels.isEmpty()) 210 else 200)), state = grid,
                 contentPadding = PaddingValues(start = s(72), end = s(72), bottom = s(200)),
                 horizontalArrangement = Arrangement.spacedBy(s(12)), verticalArrangement = Arrangement.spacedBy(s(40)),
             ) {
-                itemsIndexed(r, key = { _, c -> c.id }) { i, c ->
+                // Channels whose own name matches come first, in one line of circles; OK opens the channel (ADR 0047).
+                if (r.channels.isNotEmpty()) item(key = "channels", span = { GridItemSpan(maxLineSpan) }) {
+                    Row {
+                        r.channels.forEachIndexed { i, ch ->
+                            ChannelCircle(
+                                ch, { SearchReturn.keep(profile.id, query, r, i, onChannel = true); nav.go(Screen.Channel(profile, ch.id, known = ch)) },
+                                Modifier.then(if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
+                                    .then(if (back?.onChannel == true && i == back.index) Modifier.focusRequester(played) else Modifier),
+                                onFocus = { col = i }, small = true,
+                            )
+                        }
+                    }
+                }
+                itemsIndexed(r.cards, key = { _, c -> c.id }) { i, c ->
                     VideoCard(c, { SearchReturn.keep(profile.id, query, r, i); startPlaying(nav, profile, c) },
-                        Modifier.then(if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
-                            .then(if (i == back?.index) Modifier.focusRequester(played) else Modifier),
+                        Modifier.then(if (i == 0 && r.channels.isEmpty()) Modifier.focusRequester(firstResult) else Modifier)
+                            .then(if (back?.onChannel == false && i == back.index) Modifier.focusRequester(played) else Modifier),
                         onFocus = { col = i % 3 })
                 }
             }
@@ -400,18 +402,21 @@ fun SearchScreen(nav: Nav, profile: Profile, voice: Boolean = false, query0: Str
     }
     LaunchedEffect(Unit) {
         when {
-            back != null && !back.results.isNullOrEmpty() -> played.soon()
+            back != null && back.results?.nothing == false -> played.soon()
             voice -> { mic.soon(); startListening() }  // the remote's search key: listen at once
             else -> box.soon()
         }
     }
 }
 
-/** The search a video was started from, kept for one return to the search screen. */
+/**
+ * The search a video or a channel was opened from, kept for one return to the search screen. `index`: which video,
+ * or with `onChannel` which of the channels above the videos.
+ */
 private object SearchReturn {
-    class Kept(val profileId: Int, val query: String, val results: List<Card>?, val index: Int)
+    class Kept(val profileId: Int, val query: String, val results: Found?, val index: Int, val onChannel: Boolean)
     private var kept: Kept? = null
-    fun keep(profileId: Int, query: String, results: List<Card>?, index: Int) { kept = Kept(profileId, query, results, index) }
+    fun keep(profileId: Int, query: String, results: Found?, index: Int, onChannel: Boolean = false) { kept = Kept(profileId, query, results, index, onChannel) }
     fun take(profileId: Int): Kept? = kept?.takeIf { it.profileId == profileId }.also { kept = null }
 }
 

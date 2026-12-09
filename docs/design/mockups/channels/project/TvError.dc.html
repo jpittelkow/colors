@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The channel page when the server didn't answer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="tv" style="width: 1920px; height: 1080px; background: #362b7a">
+<h1 class="tvhead" style="margin: 0"><span class="tvpic cp-sky" aria-hidden="true">L</span>Little Rail Yard</h1>
+<div class="tvsay" style="top: 370px">
+<h2 class="big" style="margin: 0">That didn't load</h2>
+<div class="small">The server didn't answer. A grown-up can check it.</div>
+<div class="row">
+<span class="tvpill on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.05-4.95M5 4v3.6h3.6"></path></svg>Try again</span>
+<span class="tvpill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"></path></svg>Back</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

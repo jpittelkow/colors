@@ -180,11 +180,19 @@ def _video_out(v) -> dict:
     }
 
 
+def _library_channels(request: Request) -> dict[str, int]:
+    """YouTube channel id -> the library's channel, for the channels the library has."""
+    with _db(request).conn() as c:
+        return {r["external_id"]: r["id"] for r in c.execute("SELECT id, external_id FROM containers WHERE source = 'local'")}
+
+
 def _mark_known(request: Request, videos: list[dict]) -> list[dict]:
     with _db(request).conn() as c:
         known = {r["external_id"] for r in c.execute("SELECT external_id FROM items WHERE source = 'local'")}
+    chans = _library_channels(request)
     for v in videos:
         v["in_library"] = v["external_id"] in known
+        v["container_id"] = chans.get(v["channel_id"])  # its channel's page, when the library has it (ADR 0047)
     return videos
 
 
@@ -234,6 +242,7 @@ def look(body: LookIn, request: Request) -> dict:
         pics.fetch(cid, url=listing.avatar_url)
     return {
         "channel_id": cid,
+        "container_id": _library_channels(request).get(cid) if cid else None,
         "channel_pic": bool(cid and pics.file(cid)),
         "kind": listing.kind,
         "title": listing.title,

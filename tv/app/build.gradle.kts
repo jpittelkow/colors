@@ -27,8 +27,8 @@ android {
         // 30 = Android 11: the oldest TVs in the house are the office TCL and the SHIELD (ADR 0015).
         minSdk = 30
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.5.6"
+        versionCode = 17
+        versionName = "0.6.0"
         // Where the server is, unless a parent typed another address on the TV (ADR 0018).
         buildConfigField("String", "DEFAULT_SERVER", "\"${local.getProperty("colors.server", "")}\"")
     }

@@ -131,12 +131,15 @@ def test_a_full_library_is_not_a_stall(env):
     add(env, "a")
     age(env, 72)
     env.client.put("/api/admin/settings", json={"storage_cap_gb": 1})
-    big = env.cfg.library_dir / "big.bin"
-    with open(big, "wb") as f:
-        f.truncate(int(1.1e9))  # sparse file: no real disk used
+    with env.db.conn() as c:  # a downloaded video that fills it: the size is what its download recorded
+        big = c.execute("SELECT container_id FROM items WHERE external_id = 'a'").fetchone()[0]
+        big = c.execute(
+            "INSERT INTO items (source, external_id, container_id, title, url, status, file_path, file_bytes, added_at) "
+            "VALUES ('local', 'big', ?, 'Big', 'https://example.test/watch?v=big', 'ready', 'big.mp4', ?, ?)",
+            (big, int(1.1e9), time.time())).lastrowid
     assert jobs.storage_full(env.db, env.cfg.library_dir) is True
     assert stall.status(env.db)["stalled"] is False
-    big.unlink()
+    env.client.delete(f"/api/admin/items/{big}")
 
     # Room again: the day starts over here too.
     assert jobs.storage_full(env.db, env.cfg.library_dir) is False

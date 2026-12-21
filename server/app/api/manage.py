@@ -706,7 +706,7 @@ def settings_get(request: Request) -> dict:
         disk = None
     with db.conn() as c:
         used = c.execute("SELECT count(*) FROM items WHERE source = 'local' AND status = 'ready'").fetchone()[0]
-    size = sum(p.stat().st_size for p in lib.rglob("*.mp4")) if lib.exists() else 0
+    size = jobs.library_bytes(db, lib)
     return {
         "blocked_words": blocklist.words(db),
         "skip_categories": jobs.skip_categories(db),

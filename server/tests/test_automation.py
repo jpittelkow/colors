@@ -41,9 +41,30 @@ def test_vacation_uses_weekend_allowance(env):
 def test_storage_cap_pauses_downloads(env):
     env.client.put("/api/admin/settings", json={"storage_cap_gb": 1})
     assert jobs.storage_full(env.db, env.cfg.library_dir) is False
-    big = env.cfg.library_dir / "big.bin"
-    with open(big, "wb") as f:
-        f.truncate(int(1.1e9))  # sparse file: no real disk used
+    env.client.post("/api/admin/add", json={"urls": ["https://example.test/watch?v=big"], "approve": True})
+    env.run_jobs()
+    with env.db.conn() as c:  # the library's size is what the downloads recorded, not a walk over its files
+        c.execute("UPDATE items SET file_bytes = ? WHERE external_id = 'big'", (int(1.1e9),))
     assert jobs.storage_full(env.db, env.cfg.library_dir) is True
     assert env.client.get("/api/admin/settings").json()["storage_full"] is True
-    big.unlink()
+
+
+def test_library_size_is_recorded_not_walked(env):
+    """The size check adds up what each download recorded (video, picture and the rest beside it), forgets a deleted
+    video, and looks at the files of a video with no size yet only once."""
+    env.client.post("/api/admin/add", json={"urls": ["https://example.test/watch?v=s1"], "approve": True})
+    env.run_jobs()
+    with env.db.conn() as c:
+        item_id, recorded = c.execute("SELECT id, file_bytes FROM items WHERE external_id = 's1'").fetchone()
+    assert recorded == 1000 + 3  # the fake download: a 1000-byte video and a 3-byte picture
+    (env.cfg.library_dir / "stray.bin").write_bytes(b"x" * 5000)  # not a video the library knows: not counted
+    assert jobs.library_bytes(env.db, env.cfg.library_dir) == 1003
+
+    with env.db.conn() as c:  # as if downloaded before sizes were kept
+        c.execute("UPDATE items SET file_bytes = NULL WHERE id = ?", (item_id,))
+    assert jobs.library_bytes(env.db, env.cfg.library_dir) == 1003
+    with env.db.conn() as c:
+        assert c.execute("SELECT file_bytes FROM items WHERE id = ?", (item_id,)).fetchone()[0] == 1003
+
+    env.client.delete(f"/api/admin/items/{item_id}")
+    assert jobs.library_bytes(env.db, env.cfg.library_dir) == 0

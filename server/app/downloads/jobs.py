@@ -276,13 +276,14 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
             segs = seg_fn(job["external_id"], skip_categories(db))
         with db.conn() as c:
             c.execute(
-                "UPDATE items SET status = 'ready', file_path = ?, thumb_path = ?, subtitle_path = ?, "
+                "UPDATE items SET status = 'ready', file_path = ?, thumb_path = ?, subtitle_path = ?, file_bytes = ?, "
                 "duration_s = CASE WHEN ? > 0 THEN ? ELSE duration_s END, "
                 "upload_date = CASE WHEN ? <> '' THEN ? ELSE upload_date END, "
                 "description = CASE WHEN ? <> '' THEN ? ELSE description END WHERE id = ?",
                 (
                     _rel(got.file_path, library_dir), _rel(got.thumb_path, library_dir),
-                    _rel(_subtitle(got.file_path), library_dir), info.duration_s, info.duration_s,
+                    _rel(_subtitle(got.file_path), library_dir), files_bytes(got.file_path),
+                    info.duration_s, info.duration_s,
                     info.upload_date, info.upload_date, info.description, info.description, job["item_id"],
                 ),
             )
@@ -364,14 +365,39 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
     return True
 
 
-def library_bytes(library_dir: Path) -> int:
-    return sum(p.stat().st_size for p in library_dir.rglob("*") if p.is_file()) if library_dir.exists() else 0
+def files_bytes(file_path: Path) -> int:
+    """What one downloaded video takes: the video and the files beside it that share its name (picture, info,
+    subtitles). One look in one folder."""
+    total = 0
+    for p in file_path.parent.glob(glob.escape(file_path.stem) + ".*"):
+        try:
+            total += p.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def library_bytes(db: Database, library_dir: Path) -> int:
+    """What the downloaded videos take, added up from what each download recorded. It was a walk over every file in
+    the library, once a minute while downloads ran, and on every visit to Settings (2026-12-20): slow over Unraid's
+    shared folders, and nothing the database did not already know. Every way a video's files go also removes its row,
+    so the sum stays right. A video with no size yet (downloaded before sizes were kept) has its files looked at once."""
+    with db.conn() as c:
+        todo = c.execute("SELECT id, file_path FROM items WHERE source = 'local' AND status = 'ready' "
+                         "AND file_path != '' AND file_bytes IS NULL").fetchall()
+    if todo:
+        sizes = [(files_bytes(library_dir / r["file_path"]), r["id"]) for r in todo]
+        with db.conn() as c:
+            c.executemany("UPDATE items SET file_bytes = ? WHERE id = ?", sizes)
+    with db.conn() as c:
+        return int(c.execute("SELECT coalesce(sum(file_bytes), 0) FROM items "
+                             "WHERE source = 'local' AND status = 'ready'").fetchone()[0])
 
 
 def storage_full(db: Database, library_dir: Path) -> bool:
     """True when the library has reached the size cap set in the page (ADR 0005). Recorded for the page to show."""
     cap_gb = int(db.get_setting("storage_cap_gb") or 500)
-    full = library_bytes(library_dir) >= cap_gb * 1e9
+    full = library_bytes(db, library_dir) >= cap_gb * 1e9
     if (db.get_setting("storage_full") == "1") != full:
         db.set_setting("storage_full", "1" if full else "0")
         if not full:

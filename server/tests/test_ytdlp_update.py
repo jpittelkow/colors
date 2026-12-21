@@ -78,3 +78,22 @@ def test_a_zero_padded_day_is_the_same_version_pypi_names(path, monkeypatch):
     monkeypatch.setattr(up, "_reload", lambda: None)
     assert up.update(data) == {"updated": True, "from": "2026.11.23", "version": "2026.12.6"}
     assert up.update(data)["updated"] is False
+
+
+def test_loading_yt_dlp_again_leaves_urllib3_working():
+    """An in-place update loads yt-dlp a second time. Its requests handler must not wrap urllib3 twice: that broke
+    every request's host parsing ("'Urllib3PercentREOverride' object has no attribute 'sub'", 2026-12-13)."""
+    import importlib
+    import sys
+
+    import urllib3.util.url as url
+
+    import yt_dlp.networking._requests  # noqa: F401  (wraps urllib3 once, as a running server has)
+
+    for name in [n for n in sys.modules if n == "yt_dlp" or n.startswith("yt_dlp.")]:
+        del sys.modules[name]
+    up._unpatch_urllib3()
+    importlib.import_module("yt_dlp.networking._requests")
+
+    assert type(vars(url._PERCENT_RE)["re"]).__name__ == "Pattern"  # wrapped once, not twice
+    assert url.parse_url("https://www.youtube.com/watch?v=a%2c").host == "www.youtube.com"  # uses .sub

@@ -5,6 +5,7 @@ const app = document.getElementById("app");
 const nav = document.getElementById("nav");
 let profiles = [];
 let timer = null;
+let dlLoop = 0;  // which Downloads page owns the poll, so a quick leave and return never runs two
 
 // ---- helpers ------------------------------------------------------------------------------------------------------
 
@@ -2063,11 +2064,11 @@ async function viewDownloads(toSize = false) {
   let typing = null;
   search.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { dlState.q = search.value.trim(); dlState.page = 1; loadHistory(); }, 300); });
 
-  let inflight = false;
+  let inflight = false, downloading = 0;
   const tick = async () => {
     if (inflight) return;
     inflight = true;
-    try { drawActive(await api("/downloads/active")); } finally { inflight = false; }
+    try { const a = await api("/downloads/active"); downloading = a.active.length; drawActive(a); } finally { inflight = false; }
   };
 
   screen("Downloads", {},
@@ -2081,7 +2082,16 @@ async function viewDownloads(toSize = false) {
   loadHistory();
   const sized = drawLibrarySize(storage).catch(() => fill(storage));
   if (toSize) sized.then(toSizeBox);
-  timer = setInterval(() => { if (location.hash === "#downloads") tick().catch(() => {}); }, 2000);
+  // Every 2 s while a video downloads, every 10 s between downloads, and no asking at all while the page is out of
+  // sight. It was every 2 s whatever happened: three pages left open (in the Home Assistant app and on tablets) asked
+  // around the clock (2026-12-20). A hidden page looks again every 2 s, without asking, so it is current on return.
+  const me = ++dlLoop;
+  const loop = async () => {
+    if (me !== dlLoop || location.hash !== "#downloads") return;
+    if (!document.hidden) await tick().catch(() => {});
+    if (me === dlLoop && location.hash === "#downloads") timer = setTimeout(loop, document.hidden ? 2000 : downloading ? 2000 : 10000);
+  };
+  timer = setTimeout(loop, downloading ? 2000 : 10000);
 }
 
 // ---- Jobs: what the server does on its own schedule (ADR 0032) ---------------------------------------------------
@@ -2281,8 +2291,10 @@ async function pollActivity() {
   try { lastActivity = await api("/activity"); } catch { /* keep showing the last answer */ }
   drawActivity();
   const a = lastActivity;
-  const busyNow = a && (a.running.length || a.downloads.length || (a.queued && !a.downloads_paused));
-  activityTimer = setTimeout(pollActivity, document.hidden ? 30000 : busyNow ? 2500 : !scrob.panel.hidden ? 4000 : 8000);
+  // Quick only while something is actually running; a queue waiting out the gap between downloads changes slowly.
+  const busyNow = a && (a.running.length || a.downloads.length);
+  const waiting = a && a.queued && !a.downloads_paused;
+  activityTimer = setTimeout(pollActivity, document.hidden ? 30000 : busyNow ? 2500 : !scrob.panel.hidden || waiting ? 5000 : 8000);
 }
 
 function drawActivity() {

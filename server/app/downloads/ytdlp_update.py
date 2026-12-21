@@ -100,12 +100,31 @@ def _pip(target: Path, packages: list[str]) -> None:
         raise RuntimeError(f"pip failed: {(p.stderr or p.stdout).strip()[-400:]}")
 
 
+def _unpatch_urllib3() -> None:
+    """Undo the wrapper yt-dlp puts around urllib3's _PERCENT_RE, so loading yt-dlp again wraps the plain pattern.
+
+    yt-dlp wraps it when its requests handler is imported. urllib3 is not reloaded with yt-dlp, so a second import
+    wrapped the wrapper, and the outer one can't reach `.sub` through the inner one. From the in-place update on
+    2026-12-13 until 2026-12-20 every request then logged "'Urllib3PercentREOverride' object has no attribute 'sub'"
+    and yt-dlp fell back to its slower urllib handler for all of them."""
+    try:
+        import urllib3.util.url as url
+    except ImportError:
+        return
+    pat = getattr(url, "_PERCENT_RE", None)
+    while type(pat).__name__ == "Urllib3PercentREOverride" and hasattr(pat, "__dict__") and "re" in vars(pat):
+        pat = vars(pat)["re"]
+    if pat is not None:
+        url._PERCENT_RE = pat
+
+
 def _reload() -> None:
     """Forget the loaded yt-dlp so the next import takes the one now first on the path."""
     _put_first()
     for name in list(sys.modules):
         if name == "yt_dlp" or name.startswith(("yt_dlp.", "yt_dlp_ejs", "yt_dlp_plugins")):
             del sys.modules[name]
+    _unpatch_urllib3()
     importlib.invalidate_caches()
     import yt_dlp  # noqa: F401  (loads it now, so a broken install shows here and not in the next download)
 

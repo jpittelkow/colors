@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..db import Database
-from ..downloads import pool
+from ..downloads import jobs, pool
 from .admin import require_admin
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
@@ -38,6 +38,10 @@ def pool_get(request: Request) -> dict:
     db = _db(request)
     out = pool.describe(db)
     out["in_use"] = getattr(request.app.state.downloader, "address", None) == pool.ROUTE
+    # Downloads at once (ADR 0048): the number set, and how many run now.
+    out["at_once"], out["at_once_max"] = pool.at_once(db), pool.AT_ONCE_MAX
+    with db.conn() as c:
+        out["downloading_now"] = c.execute("SELECT count(*) FROM jobs WHERE state = 'running'").fetchone()[0]
     return out
 
 
@@ -83,6 +87,18 @@ def pool_on(body: OnIn, request: Request) -> dict:
         raise HTTPException(422, "Set up the pool first.")
     db.set_setting(pool.KEYS["on"], "1" if body.on else "0")
     _apply(request)
+    return pool_get(request)
+
+
+class AtOnceIn(BaseModel):
+    at_once: int = Field(ge=1, le=pool.AT_ONCE_MAX)
+
+
+@router.post("/download-pool/at-once")
+def pool_at_once(body: AtOnceIn, request: Request) -> dict:
+    """How many videos download together while the pool is in use. The worker picks the new number up by itself:
+    more start within seconds, fewer once the ones in progress finish."""
+    _db(request).set_setting(pool.AT_ONCE, str(body.at_once))
     return pool_get(request)
 
 

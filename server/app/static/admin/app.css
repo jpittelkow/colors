@@ -126,6 +126,14 @@ body.kt-page { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
 .dl-line { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dl-phase { animation: scrob-pulse 1.4s ease-in-out infinite; background: var(--brand-soft); color: var(--brand); }
 .dl-stop { min-height: 36px; flex: none; }
+/* The route a running download leaves by (ADR 0048): the pool's exit, or the home line. One quiet line. */
+.dl-route { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
+.dl-route[hidden] { display: none; }
+.dl-route svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A number with one fewer and one more: Downloads at once. */
+.stepper { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; flex: none; }
+.stepper output { min-width: 28px; text-align: center; font-size: 18px; line-height: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stepper .kt-iconbtn:disabled { opacity: .45; cursor: default; }
 .dl-queue .kt-thumb { border-radius: var(--radius-sm); }
 .dl-hist { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
 .dl-hist:last-child { border-bottom: 0; }
@@ -318,6 +326,10 @@ textarea.kt-input { min-height: 140px; padding: var(--space-3); resize: vertical
   .dl-cell { display: block; }
   .dl-meta { display: none; }
   .dl-card { max-width: 860px; }
+  /* Several downloads at once sit side by side, up to three in a row (ADR 0048). */
+  .dl-active--many { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); align-items: start; }
+  .dl-active--many .dl-card { max-width: none; }
+  .dl-active--many .dl-card__thumb { width: 96px; }
 }
 @media (max-width: 899px) { .approve-row > .kt-thumb { width: 112px; } .approve-row__btns .kt-btn--sm { padding: 0 12px; } }
 .dl-retry { color: var(--warn); }

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -33,6 +34,8 @@ NAME_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 
 # Settings keys. Env vars seed them on first start only; the Settings page is where they change.
 KEYS = {"proxy": "pool_proxy", "api": "pool_api", "app": "pool_app", "key": "pool_key", "on": "pool_on"}
+# Downloads at once (ADR 0048): each one over the pool is its own job, so each leaves by its own exit.
+AT_ONCE, AT_ONCE_DEFAULT, AT_ONCE_MAX = "pool_at_once", 3, 12
 ENV = {"proxy": "KIDTUBE_POOL_PROXY", "api": "KIDTUBE_POOL_API", "app": "KIDTUBE_POOL_APP", "key": "KIDTUBE_POOL_KEY"}
 
 
@@ -126,6 +129,14 @@ class Pool:
         except PoolError:
             pass
 
+    def job_exit(self, job: str) -> str:
+        """The name of the exit the pool gave a job, for the Downloads page. "" when the pool does not know the job
+        (it has made no connection yet) or does not answer."""
+        try:
+            return str(self._call("GET", f"/jobs/{job}", timeout=3.0).get("exit") or "")
+        except PoolError:
+            return ""
+
     def end(self, job: str) -> None:
         """A job that is over with nothing to report. Best effort: the pool ends idle jobs by itself."""
         try:
@@ -140,6 +151,7 @@ class PoolState:
 
     def __init__(self, pool: Pool | None = None):
         self.pool = pool
+        self._lock = threading.Lock()  # several downloads ask at once (ADR 0048); one of them asks the pool
         self._asked = 0.0
         self._free = True
         self._next_free = 0.0
@@ -151,22 +163,24 @@ class PoolState:
     def usable(self, now: float | None = None) -> bool:
         """Is it worth sending a YouTube call over the pool now?"""
         now = time.time() if now is None else now
-        if not self.pool or now < self.wait_until:
-            return False
-        if now - self._asked >= STATUS_TTL_S:
-            self._asked = now
-            try:
-                st = self.pool.status()
-                yt = next((s for s in st.get("sites") or [] if s.get("site") == SITE), None)
-                if yt is None:  # no youtube site in the pool: judged by each exit's general health
-                    yt = next((s for s in st.get("sites") or [] if s.get("site") == "general"), {"usable_now": 0})
-                self._free = int(yt.get("usable_now") or 0) > 0
-                self._next_free = _epoch(yt.get("next_free")) if not self._free else 0.0
-            except PoolError:
-                self._free, self._next_free = False, now + 60
-        if not self._free and self._next_free:
-            self.wait_until = max(self.wait_until, self._next_free)
-        return self._free
+        with self._lock:
+            p = self.pool
+            if not p or now < self.wait_until:
+                return False
+            if now - self._asked >= STATUS_TTL_S:
+                self._asked = now
+                try:
+                    st = p.status()
+                    yt = next((s for s in st.get("sites") or [] if s.get("site") == SITE), None)
+                    if yt is None:  # no youtube site in the pool: judged by each exit's general health
+                        yt = next((s for s in st.get("sites") or [] if s.get("site") == "general"), {"usable_now": 0})
+                    self._free = int(yt.get("usable_now") or 0) > 0
+                    self._next_free = _epoch(yt.get("next_free")) if not self._free else 0.0
+                except PoolError:
+                    self._free, self._next_free = False, now + 60
+            if not self._free and self._next_free:
+                self.wait_until = max(self.wait_until, self._next_free)
+            return self._free
 
     def forget(self) -> None:
         """Ask the pool again next time instead of using what it said last (it has just rested an address)."""
@@ -228,6 +242,15 @@ def save(db: Database, proxy: str, api: str, app: str, key: str | None) -> Pool:
     if db.get_setting(KEYS["on"]) is None:
         db.set_setting(KEYS["on"], "1")
     return Pool(hp, base, app, k)
+
+
+def at_once(db: Database) -> int:
+    """Downloads at once, as a parent set it (Settings › Download pool). It only counts while the pool is in use."""
+    try:
+        n = int(db.get_setting(AT_ONCE) or AT_ONCE_DEFAULT)
+    except ValueError:
+        n = AT_ONCE_DEFAULT
+    return max(1, min(AT_ONCE_MAX, n))
 
 
 def load(db: Database) -> Pool | None:

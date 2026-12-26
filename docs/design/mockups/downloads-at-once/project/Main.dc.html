@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Download pool: downloads at once</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/kidtube/tokens.css">
+<link rel="stylesheet" href="ds/kidtube/bundle.css">
+<link rel="stylesheet" href="at-once.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&amp;family=Nunito:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--brand)}
+</style>
+</helmet>
+<div class="kt-page phone" style="height: 930px; padding: 12px 0 0">
+<div class="body" style="gap: 12px">
+<a class="back" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Settings</a>
+<h1 class="h-screen">Download pool</h1>
+<p class="kt-muted" style="margin: 0">Downloads work without this. A pool of VPN exits gives colors many more addresses to download from. When YouTube refuses one of its addresses, the pool rests that one and goes on with the others.</p>
+<div class="kt-list">
+<div class="kt-list__row"><div class="kt-list__text"><span>Use the pool</span><span class="kt-muted">Downloads go over it now</span></div><button class="kt-switch" type="button" aria-pressed="true" aria-label="Use the pool" style="margin-left: auto"></button></div>
+<div class="kt-list__row"><div class="kt-list__text">Proxy address</div><span class="kt-list__value">pool.example:3128</span></div>
+<div class="kt-list__row"><div class="kt-list__text">App</div><span class="kt-list__value">colors</span></div>
+<div class="kt-list__row"><div class="kt-list__text">App key</div><span class="kt-list__value">ends in 7QxK</span></div>
+</div>
+<div class="kt-list" style="outline: 2px solid var(--brand); outline-offset: 2px">
+<div class="kt-list__row"><div class="kt-list__text"><span style="font-weight: 700">Downloads at once</span><span class="kt-muted">{{hint}}</span></div>
+<div class="stepper" role="group" aria-label="Downloads at once"><button class="kt-iconbtn" type="button" aria-label="One fewer" onClick="{{ fewer }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"></path></svg></button><output aria-live="polite">{{count}}</output><button class="kt-iconbtn" type="button" aria-label="One more" onClick="{{ more }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"></path></svg></button></div></div>
+<div class="kt-list__row"><div class="kt-list__text">Downloading now</div><span class="kt-list__value">3</span></div>
+</div>
+<p class="kt-muted" style="margin: 0">Each download over the pool leaves by its own exit. One of them may use the home line instead. The wait between downloads counts for each one. From 1 to 12; the pool decides how many exits it has free.</p>
+<div class="kt-list">
+<div class="kt-list__row"><div class="kt-list__text">Exits in service</div><span class="kt-list__value">9</span></div>
+<div class="kt-list__row"><div class="kt-list__text">Free for YouTube now</div><span class="kt-list__value">6</span></div>
+</div>
+<div class="kt-row">
+<button class="kt-btn" type="button">Check now</button>
+<button class="kt-btn" type="button">Change</button>
+<button class="kt-btn kt-btn--danger" type="button" style="margin-left: auto">Remove</button>
+</div>
+<p class="kt-muted" style="margin: 0">Remove forgets the address and the key. Downloads go back to the other routes, one at a time.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":930}}'>
+class Component extends DCLogic {
+state = { count: 3 };
+renderVals() {
+const n = this.state.count;
+return {
+count: n,
+hint: n === 1 ? 'One after another, as before' : 'Up to ' + n + ' videos download together',
+fewer: () => this.setState({ count: Math.max(1, n - 1) }),
+more: () => this.setState({ count: Math.min(12, n + 1) }),
+};
+}
+}
+</script>
+</body>
+</html>

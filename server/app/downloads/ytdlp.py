@@ -224,9 +224,22 @@ class YtDlp:
         self.address = moved
         return False
 
-    def _pool_trouble(self, exc: Exception) -> pool.RouteTrouble | None:
+    def refused_over_pool(self, now: float | None = None) -> bool:
+        """YouTube refused a download that only ever goes over the pool (ADR 0048). The pool rests that one address
+        and moves the exit; the route in use for the other calls is left as it is. Is there anywhere left to go: an
+        exit free now or within a few minutes, or a route of the house's own that is not resting? False means a
+        break for the whole queue."""
+        now = time.time() if now is None else now
+        self.pool.forget()
+        if self.pool.pool and (self.pool.usable(now) or self.pool.wait_until - now <= POOL_WAIT_S):
+            return True
+        return any(name != pool.ROUTE and now - self._refused.get(name, 0) >= REST_S and self._has(name)
+                   for name in self.routes)
+
+    def _pool_trouble(self, exc: Exception, move: bool = True) -> pool.RouteTrouble | None:
         """A call over the pool failed at the pool's proxy (nothing free, the job's exit went away, a wrong key):
-        not this video's fault. Leave the pool alone for a while and take the next route."""
+        not this video's fault. Leave the pool alone for a while and take the next route. `move` False: the call
+        was a download that only goes over the pool, so the route in use for the other calls stays."""
         text = self._scrub(str(exc))
         if "proxy" not in text.lower():
             return None
@@ -235,6 +248,8 @@ class YtDlp:
             # next job may well get another exit. Stay on it.
             return pool.RouteTrouble(f"The download pool's exit failed for this call ({text[:200]})")
         self.pool.rest(15 * 60 if "407" in text else 60)
+        if not move:
+            return pool.RouteTrouble(f"The download pool could not take it ({text[:200]})")
         # The next route YouTube has not refused lately; with none, stay on the pool and wait for it. Never fall back
         # to the system's own address when YouTube has just refused it: that is what turned one hiccup into a break.
         self.address = self._next(time.time()) or pool.ROUTE
@@ -243,12 +258,12 @@ class YtDlp:
     def _scrub(self, text: str) -> str:
         return self.pool.pool.scrub(text) if self.pool.pool else text
 
-    def _failed(self, over: bool, exc: Exception) -> Exception | None:
+    def _failed(self, over: bool, exc: Exception, move: bool = True) -> Exception | None:
         """What to raise instead of exc for a call over the pool: RouteTrouble, or the same error without the key in
         its text. None: raise exc as it is."""
         if not over:
             return None
-        trouble = self._pool_trouble(exc)
+        trouble = self._pool_trouble(exc, move)
         if trouble:
             return trouble
         text, clean = str(exc), self._scrub(str(exc))
@@ -368,10 +383,33 @@ class YtDlp:
             )
         return Listing("video", res.get("title") or "", [_video(res)])
 
-    def download(self, url: str, on_progress: Callable[[object], None] = lambda p: None) -> Downloaded:
+    def download(self, url: str, on_progress: Callable[[object], None] = lambda p: None,
+                 route: str | None = None) -> Downloaded:
         """Download one video. `on_progress` gets a dict per update: phase, fraction, downloaded, total, speed,
-        eta. If it raises, the download stops and the exception reaches the caller (that is how Stop works)."""
+        eta, and once known the route it leaves by (and the pool's exit). If it raises, the download stops and the
+        exception reaches the caller (that is how Stop works).
+
+        `route` "pool": this download goes over the pool whatever route is in use for the other calls, as one of
+        several at once (ADR 0048). It never falls back to another route: with no exit free it raises RouteTrouble."""
         import yt_dlp
+
+        only_pool = route == pool.ROUTE
+        if only_pool:
+            if not (self.pool.pool and self.pool.usable()):
+                raise pool.RouteTrouble("The download pool has no exit free just now")
+            job = pool.new_job()
+        else:
+            job = pool.new_job() if self._over_the_pool() else None
+        via = {"route": pool.ROUTE if job else (self.address or "ipv4"), "exit": ""}
+        asked = {"n": 0, "at": 0.0}
+
+        def where() -> dict:
+            """The route for the page. The pool knows a job's exit once the job has made a connection, so it is
+            asked when the download is under way: a few times at most, a few seconds apart."""
+            if job and not via["exit"] and asked["n"] < 3 and time.time() - asked["at"] >= 5 and self.pool.pool:
+                asked["n"], asked["at"] = asked["n"] + 1, time.time()
+                via["exit"] = self.pool.pool.job_exit(job)
+            return via
 
         def hook(d: dict) -> None:
             info = d.get("info_dict") or {}
@@ -380,6 +418,7 @@ class YtDlp:
                 total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
                 done = d.get("downloaded_bytes") or 0
                 on_progress({
+                    **where(),
                     "phase": "Downloading sound" if sound_only else "Downloading",
                     "fraction": min(0.99, done / total) if total else None,
                     "downloaded": int(done), "total": int(total),
@@ -394,7 +433,7 @@ class YtDlp:
                 name = d.get("postprocessor") or ""
                 on_progress({"phase": "Joining picture and sound" if name == "Merger" else "Finishing", "fraction": None})
 
-        job = pool.new_job() if self._over_the_pool() else None
+        on_progress({"phase": "Getting ready", "fraction": None, **via})
         opts = self._opts(
             bool(job), job,
             format=FORMAT,
@@ -420,7 +459,7 @@ class YtDlp:
                     self.pool.pool.report(job, "refused", self._scrub(str(exc))[:300])
                 else:
                     self.pool.pool.end(job)
-            other = self._failed(bool(job), exc)
+            other = self._failed(bool(job), exc, move=not only_pool)
             if other is not None:
                 raise other from None
             raise

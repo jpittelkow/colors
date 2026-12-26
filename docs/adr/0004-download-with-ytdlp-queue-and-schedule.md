@@ -162,3 +162,8 @@ others. Its own rotation and rests stay in charge.
   out.
 - Later, once this has held up: the pool as the only route, and the tunnel routes removed. That is a decision of its
   own.
+
+## Revision 2026-12-26: several downloads at once
+
+"One download at a time" holds without a pool. With a pool in use, several run at once, one for each exit: see
+[ADR 0048](0048-several-downloads-at-once-one-per-pool-exit.md).

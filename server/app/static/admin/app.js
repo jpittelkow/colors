@@ -36,6 +36,10 @@ const ICONS = {
   x: "M6 6l12 12M18 6L6 18",
   retry: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
   play: "M8 5.5v13l10-6.5z",
+  minus: "M5 12h14",
+  // Where a download leaves by (ADR 0048): the pool, or the home line.
+  pool: "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5",
+  home: "M4 11l8-6.5 8 6.5M6.5 9.5V19h11V9.5",
 };
 const icon = (name) => h("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, h("path", { d: ICONS[name] }));
 const iconBtn = (name, label, onclick, primary) =>
@@ -1950,7 +1954,8 @@ const dlState = { status: "all", q: "", page: 1 };
 async function viewDownloads(toSize = false) {
   const head = h("div", { class: "kt-row" });
   const banners = h("div", { class: "kt-stack", style: "gap:8px" });
-  const activeBox = h("div", { class: "kt-stack", style: "gap:12px" });
+  const activeBox = h("div", { class: "kt-stack dl-active", style: "gap:12px" });
+  const activeHead = h("h2", { class: "kt-label" }, "Downloading now");
   const activeEmpty = h("div", { class: "kt-muted" });
   const queueWrap = h("div", { class: "kt-stack", style: "gap:8px" });
   const histBox = h("div", { class: "kt-stack", style: "gap:0" }, skelRows(3));
@@ -1965,6 +1970,9 @@ async function viewDownloads(toSize = false) {
   const act = (path, msg) => run(async () => { await api(path, { method: "POST" }); if (msg) toast(msg); kickActivity(); await tick(); loadHistory(); });
 
   const chOf = (r) => ({ id: r.container_id, ext: r.container_external_id, title: r.channel, thumb: r.container_thumb, source: r.container_source });
+  // The route a running download leaves by (ADR 0048): the pool's exit, the home line, or a tunnel by its name.
+  const routeText = (d) => d.route === "pool" ? (d.exit ? `Pool, exit ${d.exit}` : "Pool")
+    : d.route === "ipv4" ? "Home line" : d.route === "ipv6" ? "Home line, IPv6" : d.route ? `Tunnel ${d.route}` : "";
   const card = (d) => {
     const stop = h("button", { class: "kt-btn dl-stop", type: "button", onclick: () => { busy(stop); stop.textContent = "Stopping…"; act(`/downloads/${d.job_id}/stop`); } }, "Stop");
     return h("div", { class: "dl-card" },
@@ -1974,7 +1982,8 @@ async function viewDownloads(toSize = false) {
         chanLink(chOf(d)),
         h("div", { class: "kt-bar dl-bar", role: "progressbar", "aria-label": "Download", "aria-valuemin": 0, "aria-valuemax": 100 }, h("i")),
         h("div", { class: "dl-line" }),
-        h("span", { class: "kt-tag dl-phase" })),
+        h("span", { class: "kt-tag dl-phase" }),
+        h("div", { class: "dl-route", hidden: true })),
       stop);
   };
   const updateCard = (el, d) => {
@@ -1989,6 +1998,9 @@ async function viewDownloads(toSize = false) {
       line.textContent = progressLine(d) + (d.phase && d.phase !== "Downloading" ? ` · ${d.phase.toLowerCase()}` : "");
     } else phase.textContent = d.stopping ? "Stopping…" : d.phase;
     if (d.stopping && !stop.hasAttribute("aria-busy")) { busy(stop); stop.textContent = "Stopping…"; }
+    const where = routeText(d), route = el.querySelector(".dl-route");
+    route.hidden = !where;
+    fillIfChanged(route, where, () => (where ? [icon(d.route === "pool" ? "pool" : "home"), where] : []));
   };
 
   const drawActive = (a) => {
@@ -1999,7 +2011,7 @@ async function viewDownloads(toSize = false) {
       h("button", { class: "kt-btn" + (a.paused ? " kt-btn--primary" : ""), type: "button", onclick: (e) => run(async () => {
         busy(e.currentTarget);
         await api("/settings", { method: "PUT", body: { downloads_paused: !a.paused } });
-        toast(a.paused ? "Downloads resumed" : "Paused. The one in progress finishes.");
+        toast(a.paused ? "Downloads resumed" : a.active.length > 1 ? "Paused. The ones in progress finish." : "Paused. The one in progress finishes.");
         kickActivity();
         await tick();
       }) }, a.paused ? "Resume downloads" : "Pause downloads"),
@@ -2008,11 +2020,19 @@ async function viewDownloads(toSize = false) {
         if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = `Tap again to retry ${counts.failed}`; return; }
         act("/downloads/retry-failed", `Trying ${counts.failed} again`);
       } }, `Retry all failed (${counts.failed})`) : null]);
-    fillIfChanged(banners, `${a.paused}|${a.storage_full}|${counts.waiting}`, () => [
+    // Fewer exits free in the pool than downloads at once (ADR 0048): the rest wait, and this says until when.
+    const held = !a.paused && !a.storage_full && a.pool_wait && a.queued.some((q) => !q.retry_at || q.retry_at * 1000 <= Date.now()) ? a.pool_wait : null;
+    const heldAt = held && held.until ? new Date(held.until * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+    fillIfChanged(banners, `${a.paused}|${a.storage_full}|${counts.waiting}|${held ? `${a.active.length}/${a.at_once}/${heldAt}` : ""}`, () => [
+      held ? h("div", { class: "kt-banner kt-banner--warn", role: "status" }, h("span", {},
+        h("strong", {}, `${a.active.length} of ${a.at_once} downloading. `),
+        `The pool has no ${a.active.length ? "other " : ""}exit free for YouTube ${heldAt ? `until ${heldAt}` : "just now"}. The rest wait; nothing is lost.`)) : null,
       a.paused ? h("div", { class: "kt-banner kt-banner--warn" }, h("span", {}, h("strong", {}, "Downloads are paused. "), counts.waiting ? `${counts.waiting} waiting.` : "Nothing is waiting.")) : null,
       a.storage_full ? h("div", { class: "kt-banner kt-banner--bad" }, h("span", {}, h("strong", {}, "The library is full. "), "Downloads wait until you raise the size limit or delete videos. ",
         h("a", { href: "#downloads", onclick: (e) => { e.preventDefault(); toSizeBox(); } }, "Library size ↓"))) : null]);
     sync(activeBox, a.active, (d) => d.job_id, card, updateCard);
+    activeBox.classList.toggle("dl-active--many", a.active.length > 1);
+    fillIfChanged(activeHead, String(a.active.length), () => (a.active.length > 1 ? `Downloading now (${a.active.length})` : "Downloading now"));
     activeEmpty.hidden = a.active.length > 0;
     const ready = a.queued.some((q) => !q.retry_at || q.retry_at * 1000 <= Date.now());
     activeEmpty.textContent = a.paused ? "Nothing downloading while paused." : ready ? "Starting the next one…" : "Nothing downloading.";
@@ -2073,7 +2093,7 @@ async function viewDownloads(toSize = false) {
 
   screen("Downloads", {},
     head, banners,
-    h("h2", { class: "kt-label" }, "Downloading now"), activeBox, activeEmpty,
+    activeHead, activeBox, activeEmpty,
     queueWrap,
     h("h2", { class: "kt-label" }, "History"), seg, search, histBox, pager,
     sizeHead, storage);
@@ -2758,6 +2778,37 @@ async function viewDownloadPool(problem = "") {
   };
   if (p.on) ask(); else fill(live);
 
+  // Downloads at once (ADR 0048): one number. Each download over the pool leaves by its own exit.
+  let atOnce = p.at_once, saving = null;
+  const count = h("output", { "aria-live": "polite" }, String(atOnce));
+  const hint = h("span", { class: "kt-muted" });
+  const fewer = iconBtn("minus", "One fewer", () => setAtOnce(atOnce - 1));
+  const more = iconBtn("plus", "One more", () => setAtOnce(atOnce + 1));
+  const drawAtOnce = () => {
+    count.textContent = String(atOnce);
+    hint.textContent = !p.on ? "Used while the pool is on" : atOnce === 1 ? "One after another, as before" : `Up to ${atOnce} videos download together`;
+    fewer.disabled = atOnce <= 1;
+    more.disabled = atOnce >= p.at_once_max;
+  };
+  const setAtOnce = (n) => {
+    atOnce = Math.max(1, Math.min(p.at_once_max, n));
+    drawAtOnce();
+    clearTimeout(saving);  // a few taps in a row are one change
+    saving = setTimeout(() => run(async () => {
+      const got = await api("/download-pool/at-once", { method: "POST", body: { at_once: atOnce } });
+      toast(got.at_once === 1 ? "Downloads run one at a time" : `Up to ${got.at_once} downloads at once`);
+      kickActivity();
+    }), 600);
+  };
+  drawAtOnce();
+  const atOnceBox = h("div", { class: "kt-list" },
+    h("div", { class: "kt-list__row" },
+      h("div", { class: "kt-list__text" }, h("span", {}, "Downloads at once"), hint),
+      h("div", { class: "stepper", role: "group", "aria-label": "Downloads at once" }, fewer, count, more)),
+    row("Downloading now", h("span", { class: "kt-list__value" }, String(p.downloading_now))));
+  const atOnceHint = h("p", { class: "kt-muted", style: "margin:0" },
+    `Each download over the pool leaves by its own exit. One of them takes turns over the other routes too, the home line among them. The wait between downloads counts for each one. From 1 to ${p.at_once_max}; the pool decides how many exits it has free.`);
+
   const check = h("button", { class: "kt-btn", type: "button", onclick: () => { toast("Asking the pool"); ask(); } }, "Check now");
   const change = h("button", { class: "kt-btn", type: "button", onclick: () => { form.hidden = false; change.hidden = true; key.focus(); } }, "Change");
   const remove = h("button", { class: "kt-btn kt-btn--danger", type: "button", onclick: () => {
@@ -2775,6 +2826,7 @@ async function viewDownloadPool(problem = "") {
       row("Proxy address", h("span", { class: "kt-list__value" }, p.proxy)),
       row("App", h("span", { class: "kt-list__value" }, p.app)),
       row("App key", h("span", { class: "kt-list__value" }, `ends in ${p.key_last4}`))),
+    atOnceBox, atOnceHint,
     live,
     h("div", { class: "kt-row" }, check, change, remove),
     h("p", { class: "kt-muted", style: "margin:0" }, "Remove forgets the address and the key. Downloads go back to the other routes."),
@@ -2986,7 +3038,7 @@ const importChoice = {};
 function importFinished(res, counts) {
   const n = (k) => (res && res[k]) || 0, s = (x, one, many) => `${x} ${x === 1 ? one : many}`;
   const lines = res ? [
-    n("videos") ? [`${s(n("videos"), "video", "videos")} added. `, h("a", { href: "#downloads" }, "Downloading now"), ", one at a time."] : null,
+    n("videos") ? [`${s(n("videos"), "video", "videos")} added. `, h("a", { href: "#downloads" }, "Downloading now"), "."] : null,
     n("channels_now") ? `${s(n("channels_now"), "channel", "channels")} subscribed: their latest videos are downloading now, new ones come in later.` : null,
     n("channels_new") ? `${s(n("channels_new"), "channel", "channels")} subscribed for new uploads only: nothing from ${n("channels_new") === 1 ? "it" : "them"} downloads until ${n("channels_new") === 1 ? "it posts" : "they post"} something new.` : null,
     n("channels_allowed") ? `${s(n("channels_allowed"), "channel", "channels")} allowed for the boys you chose: nothing downloads from ${n("channels_allowed") === 1 ? "it" : "them"} until you add videos.` : null,

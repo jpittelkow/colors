@@ -2,6 +2,8 @@
 waiting, and a searchable history, with Stop and Try again. Modelled on an earlier download manager's pipeline panel."""
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..db import Database
@@ -44,8 +46,19 @@ def live(db: Database) -> list[dict]:
         d.update(
             phase=p.get("phase") or "Getting ready", percent=p.get("percent"), downloaded=p.get("downloaded", 0),
             total=p.get("total", 0), speed=p.get("speed", 0), eta=p.get("eta"), stopping=bool(p.get("stopping")),
+            # Where it leaves by (ADR 0048): "pool" with the pool's exit, or one of the house's own routes.
+            route=p.get("route") or "", exit=p.get("exit") or "",
         )
     return rows
+
+
+def pool_wait(request: Request) -> dict | None:
+    """Some of the downloads at once have nothing to do because the pool has no exit free for YouTube (ADR 0048):
+    until when, if the pool said. None when none of them waits."""
+    if not jobs.waiting_for_pool():
+        return None
+    until = getattr(getattr(request.app.state.downloader, "pool", None), "wait_until", 0.0)
+    return {"until": until if until > time.time() else None}
 
 
 def counts(db: Database) -> dict:
@@ -66,6 +79,7 @@ def active(request: Request) -> dict:
         queued = [_out(r) for r in c.execute(f"SELECT {ROW} {JOIN} WHERE j.state = 'queued' ORDER BY j.id LIMIT 30")]
     return {
         "active": live(db), "queued": queued, "counts": counts(db),
+        "at_once": jobs.at_once(db, request.app.state.downloader), "pool_wait": pool_wait(request),
         "paused": db.get_setting("downloads_paused") == "1", "storage_full": db.get_setting("storage_full") == "1",
     }
 

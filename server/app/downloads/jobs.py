@@ -1,4 +1,5 @@
-"""The download queue: rows in `jobs`, one worker thread, one download at a time (ADR 0004).
+"""The download queue: rows in `jobs`, and the worker that runs them: one download at a time (ADR 0004), or
+several at once when a download pool is in use, one for each of its exits (ADR 0048).
 
 After a download: blocked words are checked again against the full description (ADR 0009), SponsorBlock
 segments are fetched (ADR 0024), and English subtitles are recorded if yt-dlp found any.
@@ -221,21 +222,36 @@ def _subtitle(file_path: Path) -> Path | None:
     return None
 
 
-def run_one(db: Database, downloader, library_dir: Path) -> bool:
-    """Run the oldest queued job. Returns False when the queue is empty (or on a break from YouTube)."""
+def _claim(db: Database):
+    """Take the oldest queued job that is due and mark it running. None when there is none. Several downloads ask
+    at once (ADR 0048), so the job is taken only if it is still queued; if another took it, the next one is tried."""
+    with db.conn() as c:
+        for _ in range(pool.AT_ONCE_MAX + 1):
+            job = c.execute(
+                "SELECT j.id, j.item_id, i.url, i.external_id FROM jobs j JOIN items i ON i.id = j.item_id "
+                "WHERE j.state = 'queued' AND (j.retry_at IS NULL OR j.retry_at <= ?) ORDER BY j.id LIMIT 1",
+                (time.time(),),
+            ).fetchone()
+            if not job:
+                return None
+            took = c.execute(
+                "UPDATE jobs SET state = 'running', started_at = ?, attempts = attempts + 1 "
+                "WHERE id = ? AND state = 'queued'", (time.time(), job["id"]))
+            if took.rowcount:
+                return job
+    return None
+
+
+def run_one(db: Database, downloader, library_dir: Path, route: str | None = None) -> bool:
+    """Run the oldest queued job. Returns False when the queue is empty (or on a break from YouTube).
+
+    `route` None: over the route in use, and the routes take turns, as ever. "pool": one of several downloads at
+    once (ADR 0048); it goes over the pool only and leaves the route in use for the others alone."""
     if pacing.blocked_until(db):
         return False
-    with db.conn() as c:
-        job = c.execute(
-            "SELECT j.id, j.item_id, i.url, i.external_id FROM jobs j JOIN items i ON i.id = j.item_id "
-            "WHERE j.state = 'queued' AND (j.retry_at IS NULL OR j.retry_at <= ?) ORDER BY j.id LIMIT 1",
-            (time.time(),),
-        ).fetchone()
-        if not job:
-            return False
-        c.execute(
-            "UPDATE jobs SET state = 'running', started_at = ?, attempts = attempts + 1 WHERE id = ?",
-            (time.time(), job["id"]))
+    job = _claim(db)
+    if not job:
+        return False
 
     job_id = job["id"]
     last = {"saved": 0.0, "at": 0.0, "phase": ""}
@@ -248,6 +264,9 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
             ev = {"phase": "Downloading", "fraction": float(ev)}
         now = time.time()
         frac = ev.get("fraction")
+        if ev.get("route") and (ev["route"], ev.get("exit") or "") != last.get("via"):
+            last["via"] = (ev["route"], ev.get("exit") or "")  # where it leaves by, for its card (ADR 0048)
+            progress.update(job_id, route=ev["route"], exit=ev.get("exit") or "")
         if ev.get("phase") != last["phase"] or now - last["at"] >= 0.25:
             last["at"], last["phase"] = now, ev.get("phase") or ""
             progress.update(
@@ -260,7 +279,10 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
                 c.execute("UPDATE jobs SET progress = ? WHERE id = ?", (frac, job_id))
 
     try:
-        got = downloader.download(job["url"], on_progress)
+        if route:
+            got = downloader.download(job["url"], on_progress, route=route)
+        else:
+            got = downloader.download(job["url"], on_progress)
         if progress.cancel_requested(job_id):
             raise progress.Cancelled()
         progress.set_phase(job_id, "Checking")
@@ -312,7 +334,7 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
                 (size, time.time(), job_id),
             )
         pacing.note_success(db)
-        turn = getattr(downloader, "next_route", None)
+        turn = None if route else getattr(downloader, "next_route", None)
         if turn:  # downloads take turns over the routes there are, so no one address carries the whole queue
             db.set_setting(pacing.ADDRESS, turn() or "")
     except progress.Cancelled:
@@ -325,21 +347,31 @@ def run_one(db: Database, downloader, library_dir: Path) -> bool:
             c.execute("UPDATE items SET status = 'failed' WHERE id = ?", (job["item_id"],))
     except Exception as exc:  # a failed download must never stop the queue
         if isinstance(exc, pool.RouteTrouble):  # the download pool had nothing free or was down: not this video's fault
-            db.set_setting(pacing.ADDRESS, getattr(downloader, "address", None) or "")
-            log.warning("%s; going on over %s", exc, getattr(downloader, "address", None) or "the system's route")
+            if route:
+                log.warning("%s; this download waits for the pool", exc)
+            else:
+                db.set_setting(pacing.ADDRESS, getattr(downloader, "address", None) or "")
+                log.warning("%s; going on over %s", exc, getattr(downloader, "address", None) or "the system's route")
             with db.conn() as c:
                 # A short wait before it is tried again, so a pool with nothing free is not asked in a tight loop.
                 c.execute("UPDATE jobs SET state = 'queued', progress = 0, attempts = max(attempts - 1, 0), "
                           "error = ?, retry_at = ? WHERE id = ?", (str(exc)[:2000], time.time() + ROUTE_WAIT_S, job_id))
             return True
         if pacing.is_block(exc):  # YouTube wants a break: not this video's fault, so no try is used up
-            switch = getattr(downloader, "switch_address", None)
-            moved = switch() if switch else None
-            pacing.keep_refused(db, downloader)  # a restart goes on resting the route YouTube just refused
-            if moved:  # it refuses an address, not us: another route may be welcome, so no break yet
-                db.set_setting(pacing.ADDRESS, moved)
-                log.warning("YouTube refused this address (%s); going on over %s", str(exc)[:120], moved)
+            if route:
+                # One of several at once, over the pool: the pool was told, rests that address and moves the exit.
+                # The others go on, and so does this one on another exit. The route in use is not touched.
+                moved = downloader.refused_over_pool()
+                if moved:
+                    log.warning("YouTube refused one of the pool's addresses (%s); the others go on", str(exc)[:120])
             else:
+                switch = getattr(downloader, "switch_address", None)
+                moved = switch() if switch else None
+                pacing.keep_refused(db, downloader)  # a restart goes on resting the route YouTube just refused
+                if moved:  # it refuses an address, not us: another route may be welcome, so no break yet
+                    db.set_setting(pacing.ADDRESS, moved)
+                    log.warning("YouTube refused this address (%s); going on over %s", str(exc)[:120], moved)
+            if not moved:
                 until = pacing.note_block(db)
                 log.warning("YouTube asked for a break (%s); downloads wait until %s", str(exc)[:120], time.ctime(until))
             with db.conn() as c:
@@ -405,34 +437,97 @@ def storage_full(db: Database, library_dir: Path) -> bool:
     return full
 
 
+STAGGER_S = 10.0  # at startup the downloads at once begin this far apart, not all in the same second
+
+_waiting_lock = threading.Lock()
+_waiting_for_pool: set[int] = set()  # the downloads at once that have nothing to do because the pool has no exit free
+
+
+def at_once(db: Database, downloader) -> int:
+    """How many downloads may run together now (ADR 0048). More than one only while a pool is in use: each one over
+    the pool is its own job, so each leaves by its own exit."""
+    if not getattr(getattr(downloader, "pool", None), "pool", None):
+        return 1
+    return pool.at_once(db)
+
+
+def waiting_for_pool() -> int:
+    """How many of the downloads at once are held up for want of a free exit. For the Downloads page."""
+    with _waiting_lock:
+        return len(_waiting_for_pool)
+
+
+def _note_waiting(index: int, waiting: bool) -> None:
+    with _waiting_lock:
+        (_waiting_for_pool.add if waiting else _waiting_for_pool.discard)(index)
+
+
+class _Line(threading.Thread):
+    """One download at a time, one after another. Line 0 is the one there has always been: it takes turns over all
+    the routes. The others (ADR 0048) go over the pool only, and stand by while the pool has no exit free."""
+
+    def __init__(self, worker: "Worker", index: int, wait_first: float = 0.0):
+        super().__init__(name=f"kidtube-downloads-{index}", daemon=True)
+        self.worker, self.index, self.wait_first = worker, index, wait_first
+        self.route = pool.ROUTE if index else None
+
+    def run(self) -> None:
+        w = self.worker
+        try:
+            w._halt.wait(self.wait_first)
+            while not w._halt.is_set() and self.index < at_once(w.db, w.downloader):
+                _note_waiting(self.index, False)
+                if w.db.get_setting("downloads_paused") == "1" or pacing.blocked_until(w.db):
+                    w._halt.wait(5)
+                    continue
+                if w.full:
+                    w._halt.wait(30)
+                    continue
+                if self.route and not w.downloader.pool.usable():
+                    _note_waiting(self.index, True)
+                    w._halt.wait(10)
+                    continue
+                try:
+                    worked = run_one(w.db, w.downloader, w.library_dir, self.route)
+                except Exception:
+                    log.exception("job worker error")
+                    worked = False
+                w._halt.wait((pacing.gap(w.db) if w.delay_s is None else w.delay_s) if worked else 2.0)
+        finally:
+            _note_waiting(self.index, False)
+
+
 class Worker(threading.Thread):
+    """Keeps the downloads going: as many lines as there are downloads at once, each running one after another."""
+
     def __init__(self, db: Database, downloader, library_dir: Path, delay_s: float | None = None):
         super().__init__(name="kidtube-downloads", daemon=True)
         self.db, self.downloader, self.library_dir = db, downloader, library_dir
         self.delay_s = delay_s  # a fixed wait between downloads; None for the usual varying one (pacing.gap)
         self._halt = threading.Event()
         self._size_checked = 0.0
-        self._full = False
+        self.full = False
+        self._lines: dict[int, _Line] = {}
 
     def run(self) -> None:
         with self.db.conn() as c:  # jobs cut off by a restart go back in the queue
             c.execute("UPDATE jobs SET state = 'queued', progress = 0 WHERE state = 'running'")
+        first = True
         while not self._halt.is_set():
-            if self.db.get_setting("downloads_paused") == "1" or pacing.blocked_until(self.db):
-                self._halt.wait(5)
-                continue
-            if time.time() - self._size_checked > 60:
-                self._size_checked = time.time()
-                self._full = storage_full(self.db, self.library_dir)
-            if self._full:
-                self._halt.wait(30)
-                continue
             try:
-                worked = run_one(self.db, self.downloader, self.library_dir)
+                if time.time() - self._size_checked > 60:
+                    self._size_checked = time.time()
+                    self.full = storage_full(self.db, self.library_dir)
+                # A line beyond the number set ends by itself after the download it is on; one that is missing
+                # (the number went up, or the pool came into use) is started.
+                for i in range(at_once(self.db, self.downloader)):
+                    if i not in self._lines or not self._lines[i].is_alive():
+                        self._lines[i] = _Line(self, i, STAGGER_S * i if first else 0.0)
+                        self._lines[i].start()
+                first = False
             except Exception:
                 log.exception("job worker error")
-                worked = False
-            self._halt.wait((pacing.gap(self.db) if self.delay_s is None else self.delay_s) if worked else 2.0)
+            self._halt.wait(2)
 
     def stop(self) -> None:
         self._halt.set()
